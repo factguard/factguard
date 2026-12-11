@@ -141,3 +141,12 @@ describe("extractStops — 누락 경고는 추출된 이름·quote에 그 단�
     expect(r.warnings).toContain("'인사동'이(가) 글에 있지만 추출되지 않았습니다");
   });
 });
+
+describe("cleanPlaceName — 인근", () => {
+  it("서울역 인근 → 서울역", () => {
+    expect(cleanPlaceName("서울역 인근")).toBe("서울역");
+  });
+  it("인근만 있으면 그대로", () => {
+    expect(cleanPlaceName("인근")).toBe("인근");
+  });
+});
