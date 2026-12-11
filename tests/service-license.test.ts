@@ -381,12 +381,12 @@ describe("L2 동네·지명은 인허가로 보지 않는다", () => {
     expect(after.segments).toEqual(before.segments);
   });
 
-  it("is_open도 같다", async () => {
+  it("is_open도 인허가로 가지 않는다(L1b부터 not_linked 대신 street)", async () => {
     const r = await isOpenByName(
       { place: "명동", date: DATE },
       deps(areaIndex),
     );
-    expect(r.reason).toBe("not_linked");
+    expect(r.reason).toBe("street");
   });
 
   it("가게 이름은 그대로 본다(명동교자, 을지면옥)", async () => {
@@ -458,5 +458,119 @@ describe("L2 색인 이름이 Object 기본 속성과 같을 때", () => {
       deps(INDEX),
     );
     expect(r.reason).toBe("not_linked");
+  });
+});
+
+describe("L1b 지명·업종 일반명은 인허가로 보지 않는다", () => {
+  // 실제 색인에서 엉뚱한 예시가 나온 이름들을 본뜬다.
+  const l1bIndex = makeIndex([
+    { name: "석촌호수집", gu: "송파구", road: "석촌호수로 1", state: "open", kind: "general" },
+    { name: "압구정로데오김밥", gu: "강남구", road: "압구정로 1", state: "open", kind: "general" },
+    { name: "더현대서울 로라스블랑", gu: "영등포구", road: "여의대로 108", state: "open", kind: "rest" },
+    { name: "코리안바베큐", gu: "중구", road: "명동길 1", state: "open", kind: "general" },
+    { name: "코리안바베큐", gu: "마포구", road: "와우산로 1", state: "open", kind: "general" },
+    { name: "코리안바베큐", gu: "강남구", road: "테헤란로 1", state: "open", kind: "general" },
+    { name: "토속촌삼계탕", gu: "종로구", road: "자하문로5길 5", state: "open", kind: "general" },
+    { name: "무교동북어국집", gu: "중구", road: "을지로1길 38", state: "open", kind: "general" },
+    { name: "명동", gu: "중구", road: "명동길 1", state: "open", kind: "general" },
+  ]);
+  // 이 묶음에서는 모두 공식 데이터에 없다(match none).
+  const noneDeps = () =>
+    deps(l1bIndex, { linkPlace: async (q) => ({ query: q, match: "none" }) });
+
+  it.each([
+    ["석촌호수", "호수"],
+    ["압구정 로데오", "로데오"],
+    ["더현대 서울", "지명 목록"],
+  ])("%s(%s) → 인허가 없이 street 이유", async (place) => {
+    const r = await verify({ stops: [{ place, start: "12:00" }], date: DATE, client: "web" }, noneDeps());
+    const seg = r.segments[0];
+    expect(seg.time.reason).toBe("street");
+    expect(seg.place.match).toBe("none");
+    expect(seg.message).toContain("거리·지역");
+  });
+
+  it("코리안 바베큐(K-BBQ) → 업종 일반명이라 인허가를 보지 않는다(not_linked)", async () => {
+    const r = await verify(
+      { stops: [{ place: "코리안 바베큐(K-BBQ)", start: "19:00" }], date: DATE, client: "web" },
+      noneDeps(),
+    );
+    expect(r.segments[0].time.reason).toBe("not_linked");
+    expect(r.segments[0].place.match).toBe("none");
+  });
+
+  it("토속촌 삼계탕·무교동북어국집은 license_open을 유지한다", async () => {
+    const r = await verify(
+      {
+        stops: [
+          { place: "토속촌 삼계탕", start: "12:00" },
+          { place: "무교동북어국집", start: "14:00" },
+        ],
+        date: DATE,
+        client: "web",
+      },
+      noneDeps(),
+    );
+    expect(r.segments.map((s) => s.time.reason)).toEqual(["license_open", "license_open"]);
+  });
+
+  it("명동(공식 데이터에 없음) → street 이유, 색인의 '명동' 가게로 가지 않는다", async () => {
+    const r = await verify({ stops: [{ place: "명동", start: "18:00" }], date: DATE, client: "web" }, noneDeps());
+    expect(r.segments[0].time.reason).toBe("street");
+    expect(r.segments[0].message).toContain("거리·지역");
+  });
+
+  it("is_open: 명동 → street 이유", async () => {
+    const r = await isOpenByName({ place: "명동", date: DATE }, noneDeps());
+    expect(r.reason).toBe("street");
+    expect(r.message).toContain("거리·지역");
+    expect(r.open).toBeNull();
+  });
+});
+
+describe("M1c 연결: 못 찾으면 첫 단어를 빼고 한 번 더 찾는다", () => {
+  const TOWER: Linked = {
+    query: "롯데월드타워",
+    cid: "T1",
+    name_ko: "롯데월드타워",
+    match: "alias",
+    group: "landmark",
+    lat: 37.5126,
+    lng: 127.1026,
+  };
+  const calls: string[] = [];
+  const towerDeps = () =>
+    deps(null, {
+      linkPlace: async (q) => {
+        calls.push(q);
+        return q === "롯데월드타워" ? { ...TOWER, query: q } : { query: q, match: "none" };
+      },
+    });
+
+  it("잠실 롯데월드타워 → 롯데월드타워로 연결, query는 원래 이름", async () => {
+    calls.length = 0;
+    const r = await verify({ stops: [{ place: "잠실 롯데월드타워", start: "15:00" }], date: DATE, client: "web" }, towerDeps());
+    expect(calls).toEqual(["잠실 롯데월드타워", "롯데월드타워"]);
+    expect(r.segments[0].place).toMatchObject({ query: "잠실 롯데월드타워", cid: "T1", match: "alias" });
+  });
+
+  it("한 단어 이름은 다시 찾지 않는다", async () => {
+    calls.length = 0;
+    await verify({ stops: [{ place: "어딘가", start: "15:00" }], date: DATE, client: "web" }, towerDeps());
+    expect(calls).toEqual(["어딘가"]);
+  });
+
+  it("다시 찾아도 없으면 원래 결과(none)를 쓴다", async () => {
+    calls.length = 0;
+    const r = await verify({ stops: [{ place: "어느 가게", start: "15:00" }], date: DATE, client: "web" }, towerDeps());
+    expect(calls).toEqual(["어느 가게", "가게"]);
+    expect(r.segments[0].place).toMatchObject({ query: "어느 가게", match: "none" });
+  });
+
+  it("is_open도 같다", async () => {
+    calls.length = 0;
+    const r = await isOpenByName({ place: "잠실 롯데월드타워", date: DATE }, towerDeps());
+    expect(calls).toEqual(["잠실 롯데월드타워", "롯데월드타워"]);
+    expect(r.source?.cid).toBe("T1");
   });
 });
