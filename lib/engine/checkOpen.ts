@@ -93,6 +93,23 @@ function rawText(official: OfficialPlace): string | undefined {
   return parts.length ? parts.join(" · ") : undefined;
 }
 
+// 정답표가 없는 곳의 공식 원문이 "24시간"·"상시 개방"인지. 첫 줄만 보고(서울숲처럼 아래 줄은 부속 시설 시간),
+// 그 줄에 00:00~24:00 밖의 시각이나 조건(단·제외·제한·이후·까지·전 등)이 붙으면 해석하지 않는다.
+// 휴무 칸은 비었거나 "연중무휴"·"없음"일 때만. 그 밖의 원문은 지금처럼 해석하지 않고 보여 준다.
+const ALWAYS_RE = /24시간|상시개방|^(매일)?00:00[-~]24:00$/;
+const CONDITION_RE = /단[,.)\s]|제외|제한|금지|이후|이전|까지|전예약|이내|예약|휴장|휴관|운영안함/;
+const NO_CLOSED_RE = /^(연중무휴|무휴|없음|휴무없음|연중개방|상시개방)?$/;
+
+function isAlwaysOpen(official: OfficialPlace): boolean {
+  const first = (official.hours_raw ?? "").split("\n").map((l) => l.trim()).find((l) => l.length > 0);
+  if (!first) return false;
+  const line = first.replace(/\s+/g, "");
+  if (!ALWAYS_RE.test(line) || CONDITION_RE.test(line)) return false;
+  const times = line.match(/\d{1,2}:\d{2}/g) ?? [];
+  if (times.some((t) => t !== "00:00" && t !== "24:00")) return false;
+  return NO_CLOSED_RE.test((official.closed_raw ?? "").replace(/\s+/g, ""));
+}
+
 export function checkOpen(input: CheckOpenInput): OpenCheck {
   const { answer, official, group, date, arrive, stay_min, holidays, exceptions } = input;
   const wd = weekdayOf(date);
@@ -134,6 +151,18 @@ export function checkOpen(input: CheckOpenInput): OpenCheck {
     // 3) 정답표 없음: 공식 원문을 해석하지 않고 그대로 보여 준다.
     if (!answer) {
       const raw = official ? rawText(official) : undefined;
+      // 3-1) 24시간·상시 개방(휴무 없음): 시각과 상관없이 가능. 마감이 없어 체류가 자정을 넘어도 걸리지 않는다.
+      if (official && isAlwaysOpen(official)) {
+        Object.assign(params, { open: "00:00", close: "24:00", hours: "00:00~24:00" });
+        return {
+          verdict: "ok",
+          reason: "ok_confirmed",
+          params,
+          fact: "confirmed",
+          ...(raw ? { official_text: raw } : {}),
+          ...(arrive ? { visit_start: arrive } : {}),
+        };
+      }
       if (raw) params.raw = raw;
       return { verdict: "unknown", reason: "no_hours", params, fact: "no_info", ...(raw ? { official_text: raw } : {}) };
     }
