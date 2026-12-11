@@ -96,9 +96,10 @@ const TEMPLATES: Record<MessageCode, Record<Lang, Template>> = {
       "Tight: a[ {stay}-minute] visit may not fit before closing.",
     ],
   },
+  // 장소 종류(거리형 포함)와 상관없이 같은 문장. 장소 이름을 넣지 않는다.
   late: {
-    ko: "앞 일정과 이동시간을 계산하면 계획보다 [약 {late}분 ]늦게 도착합니다.",
-    en: "You would arrive [about {late} min ]later than planned.",
+    ko: "계획보다 [{late}분 ]늦게 도착합니다.",
+    en: "You would arrive [{late} min ]later than planned.",
   },
   tight_slack: {
     ko: [

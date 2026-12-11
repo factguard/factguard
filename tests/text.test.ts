@@ -95,8 +95,8 @@ const EXPECTED: Record<MessageCode, { ko: string; en: string }> = {
     en: "Tight: last entry 16:00, closes 17:00; a 90-minute visit may not fit.",
   },
   late: {
-    ko: "앞 일정과 이동시간을 계산하면 계획보다 약 20분 늦게 도착합니다.",
-    en: "You would arrive about 20 min later than planned.",
+    ko: "계획보다 20분 늦게 도착합니다.",
+    en: "You would arrive 20 min later than planned.",
   },
   tight_slack: {
     ko: "이동 뒤 여유가 5분뿐입니다(기준 10분).",
@@ -395,14 +395,29 @@ describe("값 다듬기", () => {
 
   test("여유가 음수인 tight_slack은 늦게 도착하는 문장으로", () => {
     expect(renderMessage("tight_slack", { slack: -10, target: 10 }, "ko")).toBe(
-      "앞 일정과 이동시간을 계산하면 계획보다 약 10분 늦게 도착합니다.",
+      "계획보다 10분 늦게 도착합니다.",
     );
     expect(renderMessage("tight_slack", { slack: -10, target: 10 }, "en")).toBe(
-      "You would arrive about 10 min later than planned.",
+      "You would arrive 10 min later than planned.",
     );
     expect(renderMessage("tight_slack", { slack: 0, target: 10 }, "ko")).toBe(
       "이동 뒤 여유가 0분뿐입니다(기준 10분).",
     );
+  });
+
+  test("late는 장소 종류와 상관없이 같은 문장(거리형 인사동도)", () => {
+    const expected = "계획보다 16분 늦게 도착합니다.";
+    expect(renderMessage("late", { place: "인사동", late: 16 }, "ko")).toBe(
+      expected,
+    );
+    expect(renderMessage("late", { place: "경복궁", late: 16 }, "ko")).toBe(
+      expected,
+    );
+    expect(renderMessage("late", { late: 16 }, "ko")).toBe(expected);
+    expect(renderMessage("late", { place: "Insadong", late: 16 }, "en")).toBe(
+      "You would arrive 16 min later than planned.",
+    );
+    expect(renderMessage("late", {}, "ko")).toBe("계획보다 늦게 도착합니다.");
   });
 
   test("lang을 빼면 한국어", () => {
