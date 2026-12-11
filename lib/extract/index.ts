@@ -243,13 +243,20 @@ function finishStops(stops: Stop[], starts: number, text: string, warnings: stri
     stops.length = LIMITS.MAX_STOPS;
   }
 
-  // ① 정답 목록의 별칭이 글에 있는데 추출된 장소 어디에도 없음
+  // ① 정답 목록의 별칭이 글에 있는데 추출된 장소 어디에도 없음.
+  //    추출된 장소의 quote에 그 이름이 들어 있으면 그 줄에서 다른 이름으로 뽑힌 것이라 경고하지 않는다
+  //    ("인사동 쌈지길" 줄에서 "쌈지길"만 뽑혀도 인사동은 빠진 게 아니다).
   const placesN = stops.map((s) => norm(s.place));
+  const quotesN = stops.map((s) => norm(s.quote ?? ""));
   for (const entry of loadPlaces()) {
     const names = [entry.name_ko, ...entry.names].filter(Boolean);
     const inText = names.filter((n) => textN.includes(norm(n))).sort((a, b) => norm(b).length - norm(a).length);
     if (inText.length === 0) continue;
-    const extracted = names.some((n) => placesN.some((p) => p.includes(norm(n)) || norm(n).includes(p)));
+    const extracted = names.some(
+      (n) =>
+        placesN.some((p) => p.includes(norm(n)) || norm(n).includes(p)) ||
+        quotesN.some((q) => q.includes(norm(n))),
+    );
     if (!extracted) warnings.push(`'${inText[0]}'이(가) 글에 있지만 추출되지 않았습니다`);
   }
 

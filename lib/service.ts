@@ -159,7 +159,6 @@ const AREA_NAMES = new Set([
   "연남동",
   "홍대",
   "송리단길",
-  "용리단길",
   // 영문 지역명(정규화: 소문자, 공백·하이픈 제거). "Myeong-dong" → myeongdong
   "myeongdong",
   "hongdae",
