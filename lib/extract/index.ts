@@ -9,9 +9,12 @@ import { loadPlaces } from "@/lib/data";
 import { ServiceError } from "@/lib/service";
 import type { Stop } from "@/lib/types";
 import { resolveDate } from "./date";
+import { dayLabel, splitByDay } from "./split";
 
 const API_URL = "https://api.openai.com/v1/chat/completions";
 const CACHE_MAX = 100;
+// M1b: 날짜별 덩어리를 동시에 이만큼까지 GPT에 보낸다.
+const CONCURRENCY = 4;
 let retryDelayMs = 1000;
 
 export type ExtractResult = { stops: Stop[]; warnings: string[] };
@@ -192,7 +195,8 @@ function mergeRepeats(stops: Stop[]): void {
   }
 }
 
-function toStops(raw: RawStops, text: string, today: string, warnings: string[]): Stop[] {
+// 덩어리 하나: 검증 ②·날짜 해석·연속 장소 합치기. starts는 합치기 전의 start 수(③에 쓴다).
+function chunkStops(raw: RawStops, text: string, today: string, warnings: string[]): { stops: Stop[]; starts: number } {
   const textN = norm(text);
   const stops: Stop[] = [];
   for (const r of raw) {
@@ -226,7 +230,12 @@ function toStops(raw: RawStops, text: string, today: string, warnings: string[])
   // ③에서 쓸 start 수는 합치기 전에 센다(합쳐서 사라진 시각은 추출된 것으로 본다).
   const starts = stops.filter((s) => s.start).length;
   mergeRepeats(stops);
+  return { stops, starts };
+}
 
+// 합친 뒤 한 번: 장소 수 상한, 누락 감시 ①·③. text는 읽어 낸 덩어리들의 글(모두 읽었으면 원문 전체).
+function finishStops(stops: Stop[], starts: number, text: string, warnings: string[]): void {
+  const textN = norm(text);
   if (stops.length > LIMITS.MAX_STOPS) {
     warnings.push(`장소가 ${LIMITS.MAX_STOPS}곳을 넘어 앞 ${LIMITS.MAX_STOPS}곳만 확인합니다`);
     stops.length = LIMITS.MAX_STOPS;
@@ -252,13 +261,37 @@ function toStops(raw: RawStops, text: string, today: string, warnings: string[])
         : `글의 시각 ${timesInText}개 중 ${starts}개를 방문지로 읽었습니다(공항·이동 줄과 같은 장소의 연속 일정은 합침)`,
     );
   }
-
-  return stops;
 }
 
 // ---------- 공개 함수 ----------
 
-const cache = new Map<string, ExtractResult>();
+// 덩어리 글 → GPT 응답(검증 전). 연도·요일은 받은 뒤 코드가 정하므로 오늘 날짜와 상관없다.
+// 실패한 덩어리는 넣지 않는다(다시 넣으면 그 날만 다시 부른다).
+const cache = new Map<string, RawStops>();
+
+async function readChunk(text: string): Promise<RawStops> {
+  const hash = createHash("sha256").update(text).digest("hex");
+  const hit = cache.get(hash);
+  if (hit) return hit;
+  const raw = await callWithFallback(text);
+  cache.set(hash, raw);
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
+  return raw;
+}
+
+// 순서를 지키며 동시에 limit개까지 돌린다. fn은 던지지 않아야 한다.
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
 
 // 오늘 날짜(서울). 연도 없는 "MM-DD"를 이 날 포함 이후로 정한다.
 function seoulToday(): string {
@@ -268,19 +301,35 @@ function seoulToday(): string {
 // opts.today는 테스트에서 주입한다("YYYY-MM-DD").
 export async function extractStops(text: string, opts: { today?: string } = {}): Promise<ExtractResult> {
   const today = opts.today ?? seoulToday();
-  // 연도 결정이 오늘 날짜에 따라 바뀌므로 캐시 키에 넣는다.
-  const hash = createHash("sha256").update(today).update("\n").update(text).digest("hex");
-  const hit = cache.get(hash);
-  if (hit) return structuredClone(hit);
+  // M1b: 날짜 머리글이 2개 이상이면 하루씩 나눠 동시에 읽는다(1개 이하면 지금처럼 한 번).
+  const chunks = splitByDay(text);
+  const settled = await mapLimit(chunks, CONCURRENCY, (c) =>
+    readChunk(c.body).then(
+      (raw) => ({ raw }),
+      (error: unknown) => ({ error }),
+    ),
+  );
+  // 모두 실패하면 지금처럼 오류(첫 덩어리의 오류, 보통 UPSTREAM)
+  const failed = settled.filter((s) => "error" in s);
+  if (failed.length === settled.length) throw (failed[0] as { error: unknown }).error;
 
-  const raw = await callWithFallback(text);
   const warnings: string[] = [];
-  const stops = toStops(raw, text, today, warnings);
-  const result = { stops, warnings };
-
-  cache.set(hash, result);
-  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
-  return structuredClone(result);
+  const stops: Stop[] = [];
+  const read: string[] = [];
+  let starts = 0;
+  settled.forEach((s, i) => {
+    if (!("raw" in s)) {
+      warnings.push(`'${dayLabel(chunks[i])}' 일정을 읽지 못했습니다. 그 날만 다시 넣어 주세요`);
+      return;
+    }
+    const part = chunkStops(s.raw, chunks[i].body, today, warnings);
+    stops.push(...part.stops);
+    starts += part.starts;
+    read.push(chunks[i].body);
+  });
+  // 못 읽은 날의 장소·시각으로 누락 경고를 내지 않도록, 읽은 덩어리의 글로만 감시한다.
+  finishStops(stops, starts, read.join("\n"), warnings);
+  return { stops, warnings };
 }
 
 // 테스트 전용
