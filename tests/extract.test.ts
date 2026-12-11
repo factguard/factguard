@@ -166,15 +166,25 @@ describe("extractStops — 검증과 누락 감시", () => {
     expect(r.warnings.some((w) => w.includes("시각"))).toBe(true);
   });
 
-  it("12곳을 넘으면 앞 12곳만 쓰고 경고", async () => {
+  it("13곳은 자르지 않고 모두 유지한다", async () => {
     const text = Array.from({ length: 13 }, (_, i) => `장소${i + 1}`).join(" → ");
     stubFetch(() =>
       ok(Array.from({ length: 13 }, (_, i) => ({ place: `장소${i + 1}`, date: null, weekday: null, start: null, stay_min: null, quote: `장소${i + 1}` }))),
     );
     const r = await extractStops(text);
-    expect(r.stops).toHaveLength(12);
-    expect(r.stops[11].place).toBe("장소12");
-    expect(r.warnings.some((w) => w.includes("12"))).toBe(true);
+    expect(r.stops).toHaveLength(13);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("60곳을 넘으면 앞 60곳만 쓰고 경고", async () => {
+    const text = Array.from({ length: 61 }, (_, i) => `장소${i + 1}`).join(" → ");
+    stubFetch(() =>
+      ok(Array.from({ length: 61 }, (_, i) => ({ place: `장소${i + 1}`, date: null, weekday: null, start: null, stay_min: null, quote: `장소${i + 1}` }))),
+    );
+    const r = await extractStops(text);
+    expect(r.stops).toHaveLength(60);
+    expect(r.stops[59].place).toBe("장소60");
+    expect(r.warnings.some((w) => w.includes("60"))).toBe(true);
   });
 
   it("형식이 틀린 값(start 25:00, stay_min 3)은 비우고 경고, 장소는 남긴다", async () => {

@@ -228,7 +228,7 @@ function defaultReadSnapshotSavedAt(): string | null {
   }
 }
 
-function validateStops(stops: Stop[]): void {
+function validateStops(stops: Stop[], defaultDate: string): void {
   if (!Array.isArray(stops) || stops.length === 0) {
     throw new ServiceError("BAD_INPUT", "장소 목록(stops)은 최소 1개 이상이어야 합니다.");
   }
@@ -238,6 +238,7 @@ function validateStops(stops: Stop[]): void {
       `장소는 최대 ${LIMITS.MAX_STOPS}개까지 확인할 수 있습니다.`,
     );
   }
+  const perDay = new Map<string, number>();
   for (let i = 0; i < stops.length; i++) {
     const s = stops[i];
     if (!s || typeof s.place !== "string" || s.place.trim().length === 0) {
@@ -257,9 +258,22 @@ function validateStops(stops: Stop[]): void {
     }
     if (
       s.stay_min !== undefined &&
-      (!Number.isInteger(s.stay_min) || s.stay_min < 5 || s.stay_min > 720)
+      (!Number.isInteger(s.stay_min) || s.stay_min < LIMITS.STAY_MIN || s.stay_min > LIMITS.STAY_MAX)
     ) {
-      throw new ServiceError("BAD_INPUT", "체류 시간(stay_min)은 5~720 사이의 정수여야 합니다.");
+      throw new ServiceError(
+        "BAD_INPUT",
+        `체류 시간(stay_min)은 ${LIMITS.STAY_MIN}~${LIMITS.STAY_MAX} 사이의 정수여야 합니다.`,
+      );
+    }
+    const day = s.date ?? defaultDate;
+    perDay.set(day, (perDay.get(day) ?? 0) + 1);
+  }
+  for (const count of perDay.values()) {
+    if (count > LIMITS.MAX_STOPS_PER_DAY) {
+      throw new ServiceError(
+        "TOO_LONG",
+        `하루에 ${LIMITS.MAX_STOPS_PER_DAY}곳까지 확인할 수 있습니다.`,
+      );
     }
   }
 }
@@ -339,7 +353,7 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   }
 
   // 2) 제한 및 형식 검사
-  validateStops(stops);
+  validateStops(stops, req.date);
 
   const linkPlaceFn = deps.linkPlace ?? linkPlace;
   const getPlaceFn = deps.getPlace ?? getPlace;
@@ -680,7 +694,7 @@ export async function suggestFix(
     }
   }
 
-  validateStops(req.stops);
+  validateStops(req.stops, req.date);
 
   if (
     !Number.isInteger(req.segment_idx) ||

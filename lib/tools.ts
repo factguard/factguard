@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { LIMITS } from "@/lib/engine/config";
 import { extractStops } from "@/lib/extract";
 import { UpstreamError } from "@/lib/official/seoul";
 import { isOpenByName, ServiceError, suggestFix, verify } from "@/lib/service";
@@ -15,14 +16,14 @@ const StopZ = z.object({
   place: z
     .string()
     .min(1)
-    .max(100)
+    .max(LIMITS.MAX_PLACE_LEN)
     .describe("Place name as written, e.g. Gyeongbokgung or 경복궁"),
   start: TimeZ.optional().describe("Planned arrival time HH:MM (24h)"),
   stay_min: z
     .number()
     .int()
-    .min(5)
-    .max(720)
+    .min(LIMITS.STAY_MIN)
+    .max(LIMITS.STAY_MAX)
     .optional()
     .describe("Planned stay in minutes"),
   date: DateZ.optional(),
@@ -75,12 +76,12 @@ export function registerTools(server: McpServer): void {
         stops: z
           .array(StopZ)
           .min(1)
-          .max(12)
+          .max(LIMITS.MAX_STOPS)
           .optional()
           .describe("Preferred. The itinerary as structured stops in visiting order."),
         itinerary_text: z
           .string()
-          .max(8000)
+          .max(LIMITS.MAX_TEXT)
           .optional()
           .describe("Use only if you cannot structure the itinerary. Plain text, any language."),
         date: DateZ,
@@ -126,7 +127,7 @@ export function registerTools(server: McpServer): void {
         place: z
           .string()
           .min(1)
-          .max(100)
+          .max(LIMITS.MAX_PLACE_LEN)
           .describe("Place name as written, e.g. Gyeongbokgung or 경복궁"),
         date: DateZ,
         time: TimeZ.optional().describe("Planned visit time HH:MM (24h)"),
@@ -160,7 +161,7 @@ export function registerTools(server: McpServer): void {
         stops: z
           .array(StopZ)
           .min(1)
-          .max(12)
+          .max(LIMITS.MAX_STOPS)
           .describe("The itinerary as structured stops in visiting order."),
         date: DateZ,
         segment_idx: z
