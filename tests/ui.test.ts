@@ -4,8 +4,14 @@ import type { Segment, VerifyResult } from "@/lib/types";
 import {
   VERDICT_ORDER,
   VERDICT_UI,
+  SOURCE_LINE,
   WEEKDAY_KO,
+  evidenceItems,
+  evidenceSummary,
+  evidenceTitle,
   modeNote,
+  noteText,
+  safeUrl,
   segmentName,
   segmentTime,
   stayText,
@@ -76,5 +82,90 @@ describe("lib/ui 표시 변환", () => {
     expect(modeNote("live")).toBeNull();
     expect(modeNote("cache")).toBe("저장된 공식 데이터 기준");
     expect(modeNote("snapshot")).toBe("저장된 공식 데이터 기준");
+  });
+});
+
+describe("P4 근거 펼침", () => {
+  test("완료 기준: 빨강 구간 근거 한 줄에 공식 값 · 콘텐츠 번호 · 기준일", () => {
+    expect(evidenceSummary(cdg)).toBe(
+      "정기 휴무 월요일 · 12월 09:00~17:30(입장 마감 16:30) · KOP000295 · 2026-12-06",
+    );
+  });
+
+  test("초록(ok)에도 근거를 보여 준다", () => {
+    expect(evidenceTitle(market)).toBe("공식 근거로 확인됨");
+    expect(evidenceTitle(cdg)).toBe("판정 근거");
+    expect(evidenceSummary(market)).toBe("KOP0rc1ic · 2026-12-06");
+  });
+
+  test("근거 항목: 값이 있는 것만 순서대로", () => {
+    expect(evidenceItems(gbg)).toEqual([
+      {
+        label: "공식 값",
+        value: "12월 09:00~17:00(입장 마감 16:00) · 정기 휴무 화요일",
+      },
+      { label: "출처", value: "서울관광재단 서울관광 MCP" },
+      { label: "콘텐츠 번호", value: "KOP000072" },
+      { label: "기준일", value: "2026-12-06" },
+      { label: "도착 예상", value: "13:45" },
+      { label: "관람 시작", value: "15:40" },
+    ]);
+    // 거리형: 공식 값·콘텐츠 번호가 없다
+    expect(evidenceItems(insadong).map((i) => i.label)).toEqual([
+      "출처",
+      "기준일",
+      "도착 예상",
+    ]);
+  });
+
+  test("콘텐츠 번호는 source.cid, 없으면 place.cid", () => {
+    const seg: Segment = {
+      ...gbg,
+      fact: { ...gbg.fact, source: { label: "서울관광재단 서울관광 MCP" } },
+    };
+    expect(
+      evidenceItems(seg).find((i) => i.label === "콘텐츠 번호")?.value,
+    ).toBe("KOP000072");
+  });
+
+  test("공식 누리집은 http(s)만 링크로, 값은 주소의 호스트", () => {
+    const seg: Segment = {
+      ...cdg,
+      fact: {
+        ...cdg.fact,
+        source: {
+          ...cdg.fact.source!,
+          url: "https://royal.khs.go.kr/ROYAL/contents/R702000000.do",
+        },
+      },
+    };
+    expect(evidenceItems(seg).find((i) => i.label === "공식 누리집")).toEqual({
+      label: "공식 누리집",
+      value: "royal.khs.go.kr",
+      href: "https://royal.khs.go.kr/ROYAL/contents/R702000000.do",
+    });
+    expect(safeUrl("javascript:alert(1)")).toBeNull();
+    expect(safeUrl("data:text/html,x")).toBeNull();
+    expect(safeUrl("not a url")).toBeNull();
+    expect(safeUrl(undefined)).toBeNull();
+    expect(safeUrl("http://stolantern.com/itc/market/about?menuId=8")).toBe(
+      "http://stolantern.com/itc/market/about?menuId=8",
+    );
+  });
+
+  test("notes 코드를 한국어 문장으로, 모르는 코드는 보이지 않는다", () => {
+    expect(noteText("travel_unknown")).toBe(
+      "앞 구간 이동시간을 몰라 계획 시각으로 판정",
+    );
+    expect(noteText("stale_official")).toBe(
+      "서울관광 공식 정보가 90일 넘게 수정되지 않았습니다",
+    );
+    expect(noteText("something_new")).toBeNull();
+  });
+
+  test("출처 줄은 런북 문장 그대로", () => {
+    expect(SOURCE_LINE).toBe(
+      "자료: 서울관광재단 서울관광 MCP(비짓서울 데이터) · 공휴일: 한국천문연구원 특일 정보 · 이동시간은 추정값",
+    );
   });
 });

@@ -86,3 +86,65 @@ export function travelText(seg: Segment): string | null {
 export function modeNote(mode: VerifyResult["mode"]): string | null {
   return mode === "live" ? null : "저장된 공식 데이터 기준";
 }
+
+// ---------- P4 근거·경고 ----------
+
+export const SOURCE_LINE =
+  "자료: 서울관광재단 서울관광 MCP(비짓서울 데이터) · 공휴일: 한국천문연구원 특일 정보 · 이동시간은 추정값";
+
+// notes 코드 → 한국어 문장. 여기에 없는 코드는 화면에 보이지 않는다.
+const NOTE_KO: Record<string, string> = {
+  travel_unknown: "앞 구간 이동시간을 몰라 계획 시각으로 판정",
+  stale_official: "서울관광 공식 정보가 90일 넘게 수정되지 않았습니다",
+};
+
+export function noteText(code: string): string | null {
+  return NOTE_KO[code] ?? null;
+}
+
+// 서버가 준 주소라도 http(s)만 링크로 쓴다(javascript: 등 차단).
+export function safeUrl(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function evidenceTitle(seg: Segment): string {
+  return seg.time.verdict === "ok" ? "공식 근거로 확인됨" : "판정 근거";
+}
+
+function contentId(seg: Segment): string | undefined {
+  return seg.fact.source?.cid ?? seg.place.cid;
+}
+
+// 접힌 상태에서도 보이는 근거 한 줄: 공식 값 · 콘텐츠 번호 · 기준일
+export function evidenceSummary(seg: Segment): string | null {
+  const parts = [
+    seg.fact.official,
+    contentId(seg),
+    seg.fact.source?.as_of,
+  ].filter((v): v is string => Boolean(v));
+  return parts.length ? parts.join(" · ") : null;
+}
+
+export type EvidenceItem = { label: string; value: string; href?: string };
+
+// 펼쳤을 때의 근거 표. 값이 있는 것만 이 순서로 보여 준다.
+export function evidenceItems(seg: Segment): EvidenceItem[] {
+  const src = seg.fact.source;
+  const href = safeUrl(src?.url);
+  const items: (EvidenceItem | null)[] = [
+    seg.fact.official ? { label: "공식 값", value: seg.fact.official } : null,
+    src?.label ? { label: "출처", value: src.label } : null,
+    contentId(seg) ? { label: "콘텐츠 번호", value: contentId(seg)! } : null,
+    src?.as_of ? { label: "기준일", value: src.as_of } : null,
+    href ? { label: "공식 누리집", value: new URL(href).host, href } : null,
+    seg.arrive_est ? { label: "도착 예상", value: seg.arrive_est } : null,
+    seg.visit_start ? { label: "관람 시작", value: seg.visit_start } : null,
+  ];
+  return items.filter((i): i is EvidenceItem => i !== null);
+}
