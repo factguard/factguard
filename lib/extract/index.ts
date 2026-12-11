@@ -1,0 +1,263 @@
+// 일정 글 → Stop[] 추출. LLM(OpenAI GPT)은 이 폴더에서만 쓴다. 판정에는 쓰지 않는다.
+// 글·응답·키는 로그에 남기지 않고, 오류 메시지에도 넣지 않는다.
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import { LIMITS, TIMEOUT_MS } from "@/lib/engine/config";
+import { loadPlaces } from "@/lib/data";
+import { ServiceError } from "@/lib/service";
+import type { Stop } from "@/lib/types";
+
+const API_URL = "https://api.openai.com/v1/chat/completions";
+const CACHE_MAX = 100;
+const STAY_MIN = 5;
+const STAY_MAX = 720;
+let retryDelayMs = 1000;
+
+export type ExtractResult = { stops: Stop[]; warnings: string[] };
+
+// strict 모드: 모든 객체에 additionalProperties false, 모든 속성 required, 비어도 되는 값은 "null" 포함
+const SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["stops"],
+  properties: {
+    stops: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["place", "date", "start", "stay_min", "quote"],
+        properties: {
+          place: { type: "string" },
+          date: { type: ["string", "null"] },
+          start: { type: ["string", "null"] },
+          stay_min: { type: ["integer", "null"] },
+          quote: { type: "string" },
+        },
+      },
+    },
+  },
+} as const;
+
+const rawSchema = z.object({
+  stops: z.array(
+    z.object({
+      place: z.string(),
+      date: z.string().nullable(),
+      start: z.string().nullable(),
+      stay_min: z.number().nullable(),
+      quote: z.string(),
+    }),
+  ),
+});
+type RawStops = z.infer<typeof rawSchema>["stops"];
+
+const responseSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        finish_reason: z.string().nullish(),
+        message: z.object({ content: z.string().nullish(), refusal: z.string().nullish() }),
+      }),
+    )
+    .min(1),
+});
+
+// ---------- 호출 ----------
+
+// fatal: 400·401·403 — 다시 불러도 소용없음. retryable: 429·5xx·타임아웃. fail: 그 밖(거절, 형식 오류 등)
+class AttemptError extends Error {
+  constructor(readonly kind: "fatal" | "retryable" | "fail") {
+    super(kind);
+  }
+}
+
+let promptPromise: Promise<string> | null = null;
+function systemPrompt(): Promise<string> {
+  promptPromise ??= readFile(join(process.cwd(), "prompts", "extract.md"), "utf8").catch((e) => {
+    promptPromise = null;
+    throw e;
+  });
+  return promptPromise;
+}
+
+// <data> 경계를 글 안에서 닫거나 다시 열지 못하게 한다(원문 비교는 바꾸지 않은 글로 한다).
+function wrapData(text: string): string {
+  return "<data>\n" + text.replace(/<(\/?)data>/gi, "‹$1data›") + "\n</data>";
+}
+
+async function callModel(model: string, key: string, text: string): Promise<RawStops> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS.LLM);
+  let res: Response;
+  let body: unknown;
+  try {
+    res = await fetch(API_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: await systemPrompt() },
+          { role: "user", content: wrapData(text) },
+        ],
+        response_format: { type: "json_schema", json_schema: { name: "stops", strict: true, schema: SCHEMA } },
+      }),
+      signal: ctrl.signal,
+    });
+    if (res.status === 400 || res.status === 401 || res.status === 403) throw new AttemptError("fatal");
+    if (res.status === 429 || res.status >= 500) throw new AttemptError("retryable");
+    if (!res.ok) throw new AttemptError("fail");
+    body = await res.json();
+  } catch (e) {
+    if (e instanceof AttemptError) throw e;
+    throw new AttemptError(ctrl.signal.aborted ? "retryable" : "fail");
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const parsed = responseSchema.safeParse(body);
+  if (!parsed.success) throw new AttemptError("fail");
+  const choice = parsed.data.choices[0];
+  if (choice.message.refusal || choice.finish_reason !== "stop" || !choice.message.content) {
+    throw new AttemptError("fail");
+  }
+  try {
+    return rawSchema.parse(JSON.parse(choice.message.content)).stops;
+  } catch {
+    throw new AttemptError("fail");
+  }
+}
+
+const upstream = () =>
+  new ServiceError("UPSTREAM", "일정 글을 읽지 못했습니다. 잠시 후 다시 시도하거나 장소 목록으로 보내 주세요.");
+
+// PRIMARY → (429·5xx·타임아웃이면 잠시 뒤 1회 재시도) → FALLBACK 1회 → UPSTREAM 오류
+async function callWithFallback(text: string): Promise<RawStops> {
+  const key = process.env.OPENAI_API_KEY;
+  const primary = process.env.MODEL_PRIMARY;
+  const fallback = process.env.MODEL_FALLBACK;
+  if (!key || !primary) throw upstream();
+
+  try {
+    return await callModel(primary, key, text);
+  } catch (e) {
+    const kind = e instanceof AttemptError ? e.kind : "fail";
+    if (kind === "fatal") throw upstream();
+    if (kind === "retryable") {
+      await new Promise((r) => setTimeout(r, retryDelayMs));
+      try {
+        return await callModel(primary, key, text);
+      } catch (e2) {
+        if (e2 instanceof AttemptError && e2.kind === "fatal") throw upstream();
+      }
+    }
+  }
+
+  if (!fallback) throw upstream();
+  try {
+    return await callModel(fallback, key, text);
+  } catch {
+    throw upstream();
+  }
+}
+
+// ---------- 검증·누락 감시 (코드만, LLM 없음) ----------
+
+const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+
+function validDate(d: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = Date.parse(d + "T00:00:00Z");
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d;
+}
+const validTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+
+function toStops(raw: RawStops, text: string, warnings: string[]): Stop[] {
+  const textN = norm(text);
+  const stops: Stop[] = [];
+  for (const r of raw) {
+    const place = r.place.trim();
+    if (place.length < 1 || place.length > LIMITS.MAX_PLACE_LEN) {
+      warnings.push(`장소 이름 길이가 맞지 않는 항목을 뺐습니다`);
+      continue;
+    }
+    // ② 글에 글자 그대로 없는 장소는 지어낸 것으로 보고 뺀다
+    if (!textN.includes(norm(place))) {
+      warnings.push(`'${place}'은(는) 글에 없어 뺐습니다`);
+      continue;
+    }
+    const stop: Stop = { place };
+    if (r.date !== null) {
+      if (validDate(r.date)) stop.date = r.date;
+      else warnings.push(`'${place}'의 날짜 형식이 맞지 않아 비웠습니다`);
+    }
+    if (r.start !== null) {
+      if (validTime(r.start)) stop.start = r.start;
+      else warnings.push(`'${place}'의 시각 형식이 맞지 않아 비웠습니다`);
+    }
+    if (r.stay_min !== null) {
+      if (Number.isInteger(r.stay_min) && r.stay_min >= STAY_MIN && r.stay_min <= STAY_MAX) stop.stay_min = r.stay_min;
+      else warnings.push(`'${place}'의 머무는 시간이 범위(${STAY_MIN}~${STAY_MAX}분)를 벗어나 비웠습니다`);
+    }
+    if (r.quote) stop.quote = r.quote;
+    stops.push(stop);
+  }
+
+  if (stops.length > LIMITS.MAX_STOPS) {
+    warnings.push(`장소가 ${LIMITS.MAX_STOPS}곳을 넘어 앞 ${LIMITS.MAX_STOPS}곳만 확인합니다`);
+    stops.length = LIMITS.MAX_STOPS;
+  }
+
+  // ① 정답 목록의 별칭이 글에 있는데 추출된 장소 어디에도 없음
+  const placesN = stops.map((s) => norm(s.place));
+  for (const entry of loadPlaces()) {
+    const names = [entry.name_ko, ...entry.names].filter(Boolean);
+    const inText = names.filter((n) => textN.includes(norm(n))).sort((a, b) => norm(b).length - norm(a).length);
+    if (inText.length === 0) continue;
+    const extracted = names.some((n) => placesN.some((p) => p.includes(norm(n)) || norm(n).includes(p)));
+    if (!extracted) warnings.push(`'${inText[0]}'이(가) 글에 있지만 추출되지 않았습니다`);
+  }
+
+  // ③ 글의 시각 수가 추출된 start 수보다 많음
+  const timesInText = (text.match(/(?<!\d)([01]?\d|2[0-3]):[0-5]\d(?!\d)/g) ?? []).length;
+  const starts = stops.filter((s) => s.start).length;
+  if (timesInText > starts) {
+    warnings.push(`글에 시각이 ${timesInText}개 있지만 ${starts}개만 추출되었습니다`);
+  }
+
+  return stops;
+}
+
+// ---------- 공개 함수 ----------
+
+const cache = new Map<string, ExtractResult>();
+
+export async function extractStops(text: string): Promise<ExtractResult> {
+  const hash = createHash("sha256").update(text).digest("hex");
+  const hit = cache.get(hash);
+  if (hit) return structuredClone(hit);
+
+  const raw = await callWithFallback(text);
+  const warnings: string[] = [];
+  const stops = toStops(raw, text, warnings);
+  const result = { stops, warnings };
+
+  cache.set(hash, result);
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
+  return structuredClone(result);
+}
+
+// 테스트 전용
+export const __test = {
+  reset() {
+    cache.clear();
+    promptPromise = null;
+    retryDelayMs = 1000;
+  },
+  setRetryDelay(ms: number) {
+    retryDelayMs = ms;
+  },
+};
