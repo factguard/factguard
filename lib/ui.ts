@@ -57,10 +57,15 @@ export const WEEKDAY_KO: Record<Weekday, string> = {
 const TRAVEL_MODE_KO = { walk: "걷기", transit: "대중교통" } as const;
 
 // 시각: 계획 시각이 있으면 그대로, 없으면 도착 예상 시각.
-export function segmentTime(seg: Segment): string {
-  if (seg.planned_start) return seg.planned_start;
-  if (seg.arrive_est) return `${seg.arrive_est} 도착 예상`;
-  return "시각 없음";
+// 글에서 읽은 날짜가 결과 날짜(baseDate)와 다르면 앞에 "12/16 "을 붙인다.
+export function segmentTime(seg: Segment, baseDate?: string): string {
+  const day =
+    baseDate && seg.date !== baseDate
+      ? `${Number(seg.date.slice(5, 7))}/${Number(seg.date.slice(8, 10))} `
+      : "";
+  if (seg.planned_start) return day + seg.planned_start;
+  if (seg.arrive_est) return `${day}${seg.arrive_est} 도착 예상`;
+  return day + "시각 없음";
 }
 
 export function segmentName(seg: Segment): string {
@@ -96,6 +101,7 @@ export const SOURCE_LINE =
 const NOTE_KO: Record<string, string> = {
   travel_unknown: "앞 구간 이동시간을 몰라 계획 시각으로 판정",
   stale_official: "서울관광 공식 정보가 90일 넘게 수정되지 않았습니다",
+  tight_slack: "이동 뒤 여유가 기준보다 적습니다",
 };
 
 export function noteText(code: string): string | null {

@@ -1,4 +1,4 @@
-// 화면 → 서버 호출. NEXT_PUBLIC_USE_MOCK=1이면 data/mock/의 가짜 결과를 0.4초 뒤에 돌려준다.
+// 화면 → 서버 호출. 기본은 실제 /api/verify. NEXT_PUBLIC_USE_MOCK=1이면 data/mock/의 가짜 결과를 0.4초 뒤에 돌려준다.
 import type {
   ApiError,
   FixCandidate,
@@ -10,7 +10,7 @@ import type {
 
 export type VerifyBody = {
   stops?: Stop[];
-  itinerary_text?: string;
+  text?: string;
   date: string;
   prefs?: Prefs;
   lang?: Lang;
@@ -54,6 +54,17 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   if (isApiError(data)) throw new Error(data.error.message);
   if (!res.ok) throw new Error(`요청이 실패했습니다 (HTTP ${res.status}).`);
   return data as T;
+}
+
+/** [검사] 본문(런북 P5): 예시를 골랐으면 { stops, date }, 글을 붙여 넣었으면 { text, date }. */
+export function buildVerifyBody(input: {
+  text: string;
+  stops: Stop[] | null;
+  date: string;
+}): VerifyBody {
+  return input.stops
+    ? { stops: input.stops, date: input.date }
+    : { text: input.text.trim(), date: input.date };
 }
 
 export async function verify(body: VerifyBody): Promise<VerifyResult> {
