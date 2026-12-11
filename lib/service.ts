@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadAnswers, loadExceptions, loadHolidays } from "@/lib/data";
 import { weekdayOf } from "@/lib/engine/checkOpen";
-import { DEFAULT_STAY_MIN, LIMITS } from "@/lib/engine/config";
+import { LIMITS } from "@/lib/engine/config";
+import { verifyDay, type VerifyDayInput } from "@/lib/engine/verifyDay";
 import { linkPlace } from "@/lib/link";
 import { getPlace, type Mode } from "@/lib/official/seoul";
 import { logVerdicts } from "@/lib/store/log";
@@ -13,8 +14,6 @@ import type {
   ApiError,
   DayItem,
   EngineSegment,
-  Exception,
-  Holiday,
   Lang,
   OfficialPlace,
   Prefs,
@@ -56,14 +55,7 @@ export type VerifyRequest = {
   client: "web" | "mcp";
 };
 
-export type VerifyDayInput = {
-  date: string;
-  items: DayItem[];
-  prefs?: Prefs;
-  holidays: Holiday[];
-  exceptions: Exception[];
-  travel: TravelFn;
-};
+export type { VerifyDayInput };
 
 export type VerifyDayFn = (input: VerifyDayInput) => EngineSegment[];
 
@@ -107,59 +99,6 @@ function isValidIsoDate(value: string): boolean {
     dt.getUTCMonth() + 1 === m &&
     dt.getUTCDate() === d
   );
-}
-
-// A의 verifyDay(A3)가 아직 없을 때 쓰는 같은 시그니처의 임시 함수(모두 unknown).
-function fallbackVerifyDay(input: VerifyDayInput): EngineSegment[] {
-  const wd = weekdayOf(input.date);
-  return input.items.map((item, idx) => {
-    const stayMin = item.stop.stay_min ?? DEFAULT_STAY_MIN;
-    const staySrc: "given" | "default" = item.stop.stay_min !== undefined ? "given" : "default";
-    const cid = item.linked.cid ?? item.answer?.cid ?? item.official?.cid;
-    const nameKo = item.linked.name_ko ?? item.answer?.name_ko ?? item.official?.name_ko;
-    const asOf = item.official?.fetched_at?.slice(0, 10);
-
-    const reason: ReasonCode =
-      item.linked.group === "street"
-        ? "street"
-        : item.linked.match === "none"
-          ? "not_linked"
-          : "no_hours";
-
-    const factVerdict = item.linked.group === "street" ? "not_checkable" : "no_info";
-
-    return {
-      idx,
-      place: {
-        query: item.stop.place,
-        ...(cid ? { cid } : {}),
-        ...(nameKo ? { name_ko: nameKo } : {}),
-        match: item.linked.match,
-      },
-      date: input.date,
-      weekday: wd,
-      ...(item.stop.start ? { planned_start: item.stop.start } : {}),
-      stay_min: stayMin,
-      stay_src: staySrc,
-      fact: {
-        verdict: factVerdict,
-        source: {
-          ...(cid ? { cid } : {}),
-          label: DEFAULT_SOURCE_LABEL,
-          ...(asOf ? { as_of: asOf } : {}),
-        },
-      },
-      time: {
-        verdict: "unknown",
-        reason,
-      },
-      fix_hint: false,
-      params: {
-        place: nameKo ?? item.stop.place,
-        weekday: wd,
-      },
-    };
-  });
 }
 
 // 판정 문장은 P3(lib/text)의 템플릿으로만 만든다. disclaimer는 고정 문구 DISCLAIMER.
@@ -304,7 +243,7 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   const loadHolidaysFn = deps.loadHolidays ?? loadHolidays;
   const loadExceptionsFn = deps.loadExceptions ?? loadExceptions;
   const estimateTravelFn = deps.estimateTravel ?? estimateTravel;
-  const verifyDayFn = deps.verifyDay ?? fallbackVerifyDay;
+  const verifyDayFn = deps.verifyDay ?? verifyDay;
   const renderMessageFn = deps.renderMessage ?? p3RenderMessage;
   const logVerdictsFn = deps.logVerdicts ?? logVerdicts;
   const readSnapshotSavedAtFn = deps.readSnapshotSavedAt ?? defaultReadSnapshotSavedAt;
