@@ -5,14 +5,15 @@ import EvidencePanel from "@/components/EvidencePanel";
 import StatusDot from "@/components/StatusDot";
 import type { Segment } from "@/lib/types";
 import {
-  VERDICT_UI,
+  DISPLAY_UI,
+  displayKind,
   segmentName,
   segmentTime,
   stayText,
   travelText,
 } from "@/lib/ui";
 
-// 구간 한 줄. 색은 time.verdict 하나로만 정한다. 누르면 근거가 아래로 펼쳐진다.
+// 구간 한 줄. 색은 time.verdict로 정하되, 거리·지역(unknown + street)은 따로 표시한다. 누르면 근거가 아래로 펼쳐진다.
 export default function SegmentRow({
   segment,
   baseDate,
@@ -30,7 +31,8 @@ export default function SegmentRow({
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const ui = VERDICT_UI[segment.time.verdict];
+  const kind = displayKind(segment);
+  const ui = DISPLAY_UI[kind];
   const meta = [stayText(segment), travelText(segment)]
     .filter(Boolean)
     .join(" · ");
@@ -45,7 +47,7 @@ export default function SegmentRow({
         className="flex w-full flex-col gap-1 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-900"
       >
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <StatusDot verdict={segment.time.verdict} />
+          <StatusDot verdict={kind} />
           <span className="tabular-nums text-zinc-700">
             {segmentTime(segment, baseDate)}
           </span>

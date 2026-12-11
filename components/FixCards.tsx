@@ -1,6 +1,6 @@
 import StatusDot from "@/components/StatusDot";
 import type { FixCandidate } from "@/lib/types";
-import { NO_FIX_TEXT, STRATEGY_KO, VERDICT_ORDER, WEEKDAY_KO } from "@/lib/ui";
+import { NO_FIX_TEXT, STRATEGY_KO, WEEKDAY_KO, summaryItems } from "@/lib/ui";
 
 // 고치기 후보 목록(P6). 후보는 서버(/api/fix)가 이미 다시 검사한 결과(recheck)를 들고 온다. 여기서는 보여 주기만 한다.
 export type FixState =
@@ -63,12 +63,10 @@ export default function FixCards({
               {WEEKDAY_KO[c.recheck.weekday]})
             </span>
             <span className="flex flex-wrap gap-x-4 gap-y-1">
-              {VERDICT_ORDER.map((v) => (
-                <span key={v} className="inline-flex items-center gap-1">
-                  <StatusDot verdict={v} />
-                  <span className="tabular-nums font-semibold">
-                    {c.recheck.summary[v]}
-                  </span>
+              {summaryItems(c.recheck.segments).map(({ kind, count }) => (
+                <span key={kind} className="inline-flex items-center gap-1">
+                  <StatusDot verdict={kind} />
+                  <span className="tabular-nums font-semibold">{count}</span>
                 </span>
               ))}
             </span>
