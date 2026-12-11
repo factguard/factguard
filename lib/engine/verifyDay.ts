@@ -1,6 +1,6 @@
 // 하루 일정의 구간별 판정. 순수 함수: 네트워크·파일·LLM을 쓰지 않는다. 이동시간은 주입받은 travel로만 구한다.
 // 장소 하나의 열림 판정은 checkOpen에 맡기고, 여기서는 구간 사이의 도착 예상·여유·늦음을 합친다.
-import { BUFFER_MIN, DEFAULT_STAY_MIN, LATE_CONFLICT_MIN, STALE_DAYS } from "@/lib/engine/config";
+import { BUFFER_MIN, DEFAULT_STAY_MIN, LATE_CONFLICT_MIN, LIMITS, STALE_DAYS } from "@/lib/engine/config";
 import { checkOpen, toHHMM, toMin, weekdayOf } from "@/lib/engine/checkOpen";
 import type {
   DayItem,
@@ -64,11 +64,14 @@ export function verifyDay(input: VerifyDayInput): EngineSegment[] {
   const segments: EngineSegment[] = [];
   let prev: { coords: LatLng | null; departMin: number | null } | null = null;
 
+  // 구간 사이 이동시간을 먼저 구한다(M7: 체류를 정할 때 다음 구간까지의 이동이 필요). 호출 수는 그대로 구간 사이마다 한 번.
+  const coordsList = items.map(coordsOf);
+  const travels = items.map((_, i) => (i === 0 ? null : travel(coordsList[i - 1], coordsList[i], walking)));
+
   items.forEach((item, idx) => {
     const { stop, linked, answer, official } = item;
-    const stay = stop.stay_min ?? DEFAULT_STAY_MIN;
     const stay_src: EngineSegment["stay_src"] = stop.stay_min != null ? "given" : "default";
-    const coords = coordsOf(item);
+    const coords = coordsList[idx];
     const plannedMin = stop.start ? toMin(stop.start) : null;
     const notes: string[] = [];
 
@@ -77,7 +80,7 @@ export function verifyDay(input: VerifyDayInput): EngineSegment[] {
     let travelUnknown = false;
 
     if (prev) {
-      const t = travel(prev.coords, coords, walking);
+      const t = travels[idx]!;
       travel_from_prev = { min: t.min, src: t.min === null ? "none" : "estimate" };
       if (t.mode) travel_from_prev.mode = t.mode;
       travelUnknown = t.min === null;
@@ -89,6 +92,18 @@ export function verifyDay(input: VerifyDayInput): EngineSegment[] {
       plannedMin !== null && arriveEstMin !== null
         ? Math.max(plannedMin, arriveEstMin)
         : (plannedMin ?? arriveEstMin);
+
+    // M7: 체류가 없고 같은 날 다음 구간에 계획 시각이 있으면, 다음 시각까지 머무는 것으로 본다.
+    // 체류 = 다음 시각 − 이번 기준 도착 − 다음까지 이동 − 여유 기준(여유까지 빼야 다음 구간이 늘 '빠듯함'이 되지 않는다).
+    // stay_src는 default 그대로, notes에 stay_from_gap. 이번 도착이나 다음 이동을 모르면 기본값.
+    let stay = stop.stay_min ?? DEFAULT_STAY_MIN;
+    const next = items[idx + 1];
+    const toNext = travels[idx + 1];
+    if (stop.stay_min == null && next?.stop.start && baseMin !== null && toNext && toNext.min !== null) {
+      const gap = toMin(next.stop.start) - baseMin - toNext.min - buffer;
+      stay = Math.min(DEFAULT_STAY_MIN * 3, Math.max(LIMITS.STAY_MIN, gap));
+      notes.push("stay_from_gap");
+    }
 
     const open = checkOpen({
       answer,
