@@ -12,8 +12,6 @@ import { resolveDate } from "./date";
 
 const API_URL = "https://api.openai.com/v1/chat/completions";
 const CACHE_MAX = 100;
-const STAY_MIN = 5;
-const STAY_MAX = 720;
 let retryDelayMs = 1000;
 
 export type ExtractResult = { stops: Stop[]; warnings: string[] };
@@ -180,7 +178,7 @@ const validTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
 // 같은 날짜(둘 다 없음 포함)에 바로 앞과 같은 장소가 연달아 나오면 하나로 합친다.
-// 앞의 start를 쓰고, 앞에 stay_min이 없으면 바로 다음 start까지의 분을 체류로(STAY_MIN~STAY_MAX일 때만).
+// 앞의 start를 쓰고, 앞에 stay_min이 없으면 바로 다음 start까지의 분을 체류로(LIMITS.STAY_MIN~LIMITS.STAY_MAX일 때만).
 function mergeRepeats(stops: Stop[]): void {
   for (let i = stops.length - 1; i > 0; i--) {
     const prev = stops[i - 1];
@@ -188,7 +186,7 @@ function mergeRepeats(stops: Stop[]): void {
     if (prev.date !== cur.date || norm(prev.place) !== norm(cur.place)) continue;
     if (prev.stay_min === undefined && prev.start && cur.start) {
       const gap = toMinutes(cur.start) - toMinutes(prev.start);
-      if (gap >= STAY_MIN && gap <= STAY_MAX) prev.stay_min = gap;
+      if (gap >= LIMITS.STAY_MIN && gap <= LIMITS.STAY_MAX) prev.stay_min = gap;
     }
     stops.splice(i, 1);
   }
@@ -218,8 +216,8 @@ function toStops(raw: RawStops, text: string, today: string, warnings: string[])
       else warnings.push(`'${place}'의 시각 형식이 맞지 않아 비웠습니다`);
     }
     if (r.stay_min !== null) {
-      if (Number.isInteger(r.stay_min) && r.stay_min >= STAY_MIN && r.stay_min <= STAY_MAX) stop.stay_min = r.stay_min;
-      else warnings.push(`'${place}'의 머무는 시간이 범위(${STAY_MIN}~${STAY_MAX}분)를 벗어나 비웠습니다`);
+      if (Number.isInteger(r.stay_min) && r.stay_min >= LIMITS.STAY_MIN && r.stay_min <= LIMITS.STAY_MAX) stop.stay_min = r.stay_min;
+      else warnings.push(`'${place}'의 머무는 시간이 범위(${LIMITS.STAY_MIN}~${LIMITS.STAY_MAX}분)를 벗어나 비웠습니다`);
     }
     if (r.quote) stop.quote = r.quote;
     stops.push(stop);

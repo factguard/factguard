@@ -13,6 +13,8 @@ import {
 import { logVerdicts } from "@/lib/store/log";
 import type { EngineSegment, Linked, OfficialPlace, Stop, VerifyResult } from "@/lib/types";
 import { weekdayOf } from "@/lib/engine/checkOpen";
+import { LIMITS, TIMEOUT_MS } from "@/lib/engine/config";
+import { POST as mcpPost } from "@/app/api/mcp/route";
 
 function makeOfficial(cid: string, name_ko: string, fetched_at: string): OfficialPlace {
   return {
@@ -160,12 +162,108 @@ describe("lib/service verify()", () => {
     expect(rLive.mode).toBe("live");
   });
 
-  it("stops가 13개이면 TOO_LONG 오류를 던진다", async () => {
+  it("stops가 같은 날짜에 13개이면 TOO_LONG('하루에 12곳까지') 오류를 던진다", async () => {
     const stops: Stop[] = Array.from({ length: 13 }, (_, i) => ({ place: `장소${i + 1}` }));
 
     await expect(
       verify({ stops, date: "2026-12-14", client: "web" }),
-    ).rejects.toSatisfy((err: unknown) => err instanceof ServiceError && err.code === "TOO_LONG");
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof ServiceError &&
+        err.code === "TOO_LONG" &&
+        err.message.includes("하루에 12곳까지"),
+    );
+
+    // date 생략과 명시적 date가 같은 날로 합쳐져 13곳이 되는 경우도 차단
+    const mixedStops: Stop[] = [
+      ...Array.from({ length: 6 }, (_, i) => ({ place: `장소A${i + 1}` })),
+      ...Array.from({ length: 7 }, (_, i) => ({ place: `장소B${i + 1}`, date: "2026-12-14" })),
+    ];
+    await expect(
+      verify({ stops: mixedStops, date: "2026-12-14", client: "web" }),
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof ServiceError &&
+        err.code === "TOO_LONG" &&
+        err.message.includes("하루에 12곳까지"),
+    );
+  });
+
+  it("여러 날로 나뉜 일정은 하루 12곳·전체 60곳까지 허용하고 61곳은 TOO_LONG 오류를 던진다", async () => {
+    const fastDeps: VerifyDeps = {
+      linkPlace: async (q): Promise<Linked> => ({ query: q, cid: `CID_${q}`, name_ko: q, match: "alias" }),
+      getPlace: async (cid) => ({ place: makeOfficial(cid, cid, "2026-12-08T10:00:00.000Z"), mode: "live" }),
+      loadAnswers: () => [],
+      loadHolidays: () => [],
+      loadExceptions: () => [],
+      loadLicenseIndex: () => null,
+      verifyDay: makeFakeVerifyDay([]),
+      logVerdicts: () => {},
+    };
+
+    const days5 = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"];
+    const stops60: Stop[] = days5.flatMap((d) =>
+      Array.from({ length: 12 }, (_, i) => ({ place: `장소_${d}_${i + 1}`, date: d })),
+    );
+    const res60 = await verify({ stops: stops60, date: "2026-12-14", client: "web" }, fastDeps);
+    expect(res60.segments).toHaveLength(60);
+
+    const stops61: Stop[] = [...stops60, { place: "장소_61", date: "2026-12-19" }];
+    await expect(
+      verify({ stops: stops61, date: "2026-12-14", client: "web" }, fastDeps),
+    ).rejects.toSatisfy(
+      (err: unknown) => err instanceof ServiceError && err.code === "TOO_LONG",
+    );
+  });
+
+  it("M2 config 기준값과 MCP tools 스키마 제한값이 일치한다", async () => {
+    expect(LIMITS.MAX_STOPS).toBe(60);
+    expect(LIMITS.MAX_STOPS_PER_DAY).toBe(12);
+    expect(LIMITS.STAY_MIN).toBe(5);
+    expect(LIMITS.STAY_MAX).toBe(720);
+    expect(TIMEOUT_MS.LLM).toBe(25000);
+
+    const req = new Request("http://localhost/api/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    const res = await mcpPost(req);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      result: {
+        tools: Array<{
+          name: string;
+          inputSchema: {
+            properties: {
+              stops?: {
+                maxItems?: number;
+                items?: { properties?: { stay_min?: { minimum?: number; maximum?: number } } };
+              };
+            };
+          };
+        }>;
+      };
+    };
+    const verifyTool = body.result.tools.find((t) => t.name === "verify_itinerary");
+    const fixTool = body.result.tools.find((t) => t.name === "suggest_fix");
+    expect(verifyTool?.inputSchema.properties.stops?.maxItems).toBe(60);
+    expect(verifyTool?.inputSchema.properties.stops?.items?.properties?.stay_min?.minimum).toBe(5);
+    expect(verifyTool?.inputSchema.properties.stops?.items?.properties?.stay_min?.maximum).toBe(720);
+    expect(fixTool?.inputSchema.properties.stops?.maxItems).toBe(60);
+  });
+
+  it("stay_min이 LIMITS.STAY_MIN~LIMITS.STAY_MAX 범위를 벗어나면 BAD_INPUT 오류를 던진다", async () => {
+    await expect(
+      verify({ stops: [{ place: "경복궁", stay_min: 4 }], date: "2026-12-14", client: "web" }),
+    ).rejects.toSatisfy((err: unknown) => err instanceof ServiceError && err.code === "BAD_INPUT");
+
+    await expect(
+      verify({ stops: [{ place: "경복궁", stay_min: 721 }], date: "2026-12-14", client: "web" }),
+    ).rejects.toSatisfy((err: unknown) => err instanceof ServiceError && err.code === "BAD_INPUT");
   });
 
   it("stops가 없고 text만 있으면 extract 부재 시 BAD_INPUT 오류를 던진다", async () => {
