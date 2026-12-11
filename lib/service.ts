@@ -6,6 +6,7 @@ import { DEFAULT_STAY_MIN, LIMITS } from "@/lib/engine/config";
 import { linkPlace } from "@/lib/link";
 import { getPlace, type Mode } from "@/lib/official/seoul";
 import { logVerdicts } from "@/lib/store/log";
+import { DISCLAIMER, renderMessage } from "@/lib/text";
 import { estimateTravel } from "@/lib/travel/estimate";
 import type {
   Answer,
@@ -22,7 +23,6 @@ import type {
   Stop,
   TravelFn,
   VerifyResult,
-  Weekday,
 } from "@/lib/types";
 
 export type ErrorCode = ApiError["error"]["code"];
@@ -97,16 +97,6 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DEFAULT_SOURCE_LABEL = "서울관광재단 서울관광 MCP";
 
-const WEEKDAY_KO: Record<Weekday, string> = {
-  mon: "월요일",
-  tue: "화요일",
-  wed: "수요일",
-  thu: "목요일",
-  fri: "금요일",
-  sat: "토요일",
-  sun: "일요일",
-};
-
 function isValidIsoDate(value: string): boolean {
   if (!DATE_RE.test(value)) return false;
   const [y, m, d] = value.split("-").map(Number);
@@ -172,127 +162,13 @@ function fallbackVerifyDay(input: VerifyDayInput): EngineSegment[] {
   });
 }
 
-// P의 lib/text가 아직 없을 때 쓰는 임시 템플릿 렌더러.
-function fallbackRenderMessage(
+// 판정 문장은 P3(lib/text)의 템플릿으로만 만든다. disclaimer는 고정 문구 DISCLAIMER.
+function p3RenderMessage(
   key: MessageKey,
   params: Record<string, string | number>,
   lang: Lang,
 ): string {
-  const place = String(params.place ?? "해당 장소");
-  const wdKey = String(params.weekday ?? "") as Weekday;
-  const wdKo = WEEKDAY_KO[wdKey] ?? wdKey;
-
-  if (lang === "en") {
-    switch (key) {
-      case "closed_weekday":
-        return `${place} is regularly closed on ${wdKey}.`;
-      case "closed_date":
-      case "closed_rule":
-      case "closed_after_holiday":
-        return `${place} is closed on this date.`;
-      case "closed_exception":
-        return `${place} has a temporary closure notice on this date.`;
-      case "event_out_of_period":
-        return `${place} is outside its official event period.`;
-      case "after_last_entry":
-        return `Arrival is after last entry (${params.last ?? ""}) at ${place}.`;
-      case "outside_hours":
-        return `Arrival is outside operating hours (${params.hours ?? ""}) at ${place}.`;
-      case "guided_only":
-        return `${place} requires a guided tour slot on this day.`;
-      case "guided_no_slot":
-        return `No guided tour slot is available at ${place} after arrival.`;
-      case "cut_by_close":
-        return `Planned stay at ${place} is cut short by closing time (${params.close ?? ""}).`;
-      case "late":
-        return `Travel time makes arrival at ${place} later than planned.`;
-      case "tight_slack":
-        return `Schedule buffer before ${place} is tight.`;
-      case "ok_confirmed":
-        return `${place} is open at the planned time.`;
-      case "ok_wait_open":
-        return `${place} opens shortly after arrival.`;
-      case "ok_event":
-        return `${place} is open during its official event period.`;
-      case "no_start_time":
-        return `No start time provided for ${place}, so exact timing could not be verified.`;
-      case "street":
-        return `${place} is a street/area without fixed operating hours.`;
-      case "not_linked":
-        return `${place} could not be matched to official Seoul Tourism data.`;
-      case "no_hours":
-        return `Official operating hours for ${place} are not yet verified.`;
-      case "holiday_rule_unknown":
-        return `Holiday operating rules for ${place} are not confirmed.`;
-      case "travel_unknown":
-        return `Travel time to ${place} could not be estimated.`;
-      case "license_closed":
-        return `${place} appears closed in Seoul food business license records.`;
-      case "license_open":
-        return `${place} is active in Seoul food business license records.`;
-      case "license_ambiguous":
-        return `Multiple Seoul license records match ${place}; please verify directly.`;
-      case "next_fix":
-        return `There is a conflict. Call suggest_fix with segment_idx ${params.idx ?? 0}.`;
-      case "disclaimer":
-        return "Based on official data; travel times are estimates. Check on-site notices before visiting.";
-    }
-  }
-
-  switch (key) {
-    case "closed_weekday":
-      return `${place}은(는) ${wdKo} 정기 휴무입니다.`;
-    case "closed_date":
-    case "closed_rule":
-    case "closed_after_holiday":
-      return `${place}은(는) 해당 날짜 휴무입니다.`;
-    case "closed_exception":
-      return `${place}은(는) 임시 휴관으로 등록되어 있습니다.`;
-    case "event_out_of_period":
-      return `${place}은(는) 공식 행사 기간이 아닙니다.`;
-    case "after_last_entry":
-      return `${place}의 입장 마감(${params.last ?? ""}) 이후 도착합니다.`;
-    case "outside_hours":
-      return `${place}의 운영시간(${params.hours ?? ""}) 밖입니다.`;
-    case "guided_only":
-      return `${place}은(는) 해당 요일 시간제 관람으로 운영합니다.`;
-    case "guided_no_slot":
-      return `${place}의 도착 시각 이후 이용 가능한 시간제 관람 회차가 없습니다.`;
-    case "cut_by_close":
-      return `${place}의 종료 시각(${params.close ?? ""}) 때문에 계획한 관람 시간이 빠듯합니다.`;
-    case "late":
-      return `이전 장소에서 이동하면 ${place} 예정 시각보다 늦게 도착합니다.`;
-    case "tight_slack":
-      return `${place} 도착 여유 시간이 빠듯합니다.`;
-    case "ok_confirmed":
-      return `${place}은(는) 예정 시각에 정상 운영합니다.`;
-    case "ok_wait_open":
-      return `${place}은(는) 개장 전 도착해 잠시 대기 후 입장할 수 있습니다.`;
-    case "ok_event":
-      return `${place}은(는) 공식 행사 기간 중 운영합니다.`;
-    case "no_start_time":
-      return `${place}의 시작 시각이 없어 운영시간 충돌 여부를 확정하지 못했습니다.`;
-    case "street":
-      return `${place}은(는) 거리·지역이라 운영시간 판정을 하지 않습니다.`;
-    case "not_linked":
-      return `${place}은(는) 서울관광 공식 데이터와 연결하지 못했습니다.`;
-    case "no_hours":
-      return `${place}의 판정 가능한 운영시간 정보가 아직 없습니다.`;
-    case "holiday_rule_unknown":
-      return `${place}의 공휴일 운영 규칙이 확인되지 않았습니다.`;
-    case "travel_unknown":
-      return `${place}까지의 이동시간을 추정하지 못했습니다.`;
-    case "license_closed":
-      return `${place}은(는) 서울시 식품 인허가 기준 폐업 상태입니다.`;
-    case "license_open":
-      return `${place}은(는) 서울시 식품 인허가 기준 영업 중입니다.`;
-    case "license_ambiguous":
-      return `${place}과 일치하는 인허가 정보가 여러 건이라 확인이 필요합니다.`;
-    case "next_fix":
-      return `충돌 구간이 있습니다. suggest_fix를 segment_idx ${params.idx ?? 0}으로 호출하세요.`;
-    case "disclaimer":
-      return "공식 데이터 기준 안내이며 이동시간은 추정입니다. 방문 전 현장 공지를 확인하세요.";
-  }
+  return key === "disclaimer" ? DISCLAIMER[lang] : renderMessage(key, params, lang);
 }
 
 function defaultReadSnapshotSavedAt(): string | null {
@@ -429,7 +305,7 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   const loadExceptionsFn = deps.loadExceptions ?? loadExceptions;
   const estimateTravelFn = deps.estimateTravel ?? estimateTravel;
   const verifyDayFn = deps.verifyDay ?? fallbackVerifyDay;
-  const renderMessageFn = deps.renderMessage ?? fallbackRenderMessage;
+  const renderMessageFn = deps.renderMessage ?? p3RenderMessage;
   const logVerdictsFn = deps.logVerdicts ?? logVerdicts;
   const readSnapshotSavedAtFn = deps.readSnapshotSavedAt ?? defaultReadSnapshotSavedAt;
 

@@ -168,3 +168,29 @@ describe("lib/service verify()", () => {
     );
   });
 });
+
+describe("판정 문장은 P3(lib/text)로 만든다", () => {
+  it("renderMessage를 넘기지 않으면 P3 문장·DISCLAIMER·next_fix가 나온다 (ko·en)", async () => {
+    const { renderMessage, DISCLAIMER } = await import("@/lib/text");
+    const deps: VerifyDeps = {
+      linkPlace: async (q): Promise<Linked> => ({ query: q, cid: `CID_${q}`, name_ko: q, match: "alias" }),
+      getPlace: async (cid) => ({ place: makeOfficial(cid, cid, "2026-12-08T10:00:00.000Z"), mode: "live" }),
+      loadAnswers: () => [],
+      loadHolidays: () => [],
+      loadExceptions: () => [],
+      verifyDay: makeFakeVerifyDay([]),
+      logVerdicts: () => {},
+    };
+    const stops: Stop[] = [{ place: "창덕궁", start: "10:00" }, { place: "경복궁", start: "15:40" }];
+
+    const ko = await verify({ stops, date: "2026-12-14", client: "web" }, deps);
+    expect(ko.segments[0].message).toBe("창덕궁은 월요일 정기 휴무입니다.");
+    expect(ko.segments[0].message).toBe(renderMessage("closed_weekday", { place: "창덕궁", weekday: "mon" }, "ko"));
+    expect(ko.disclaimer).toBe(DISCLAIMER.ko);
+    expect(ko.next).toBe(renderMessage("next_fix", { idx: 0 }, "ko"));
+
+    const en = await verify({ stops, date: "2026-12-14", lang: "en", client: "mcp" }, deps);
+    expect(en.segments[0].message).toBe("창덕궁 is closed on Mondays.");
+    expect(en.disclaimer).toBe(DISCLAIMER.en);
+  });
+});

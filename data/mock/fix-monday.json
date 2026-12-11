@@ -56,7 +56,7 @@
               "verdict": "ok",
               "reason": "ok_confirmed"
             },
-            "message": "창덕궁은 그 시각 운영 중입니다.",
+            "message": "공식 정보로 확인됨: 오늘 09:00~17:30, 입장 마감 16:30.",
             "fix_hint": false
           },
           {
@@ -229,7 +229,7 @@
               "verdict": "ok",
               "reason": "ok_confirmed"
             },
-            "message": "국립민속박물관은 그 시각 운영 중입니다.",
+            "message": "공식 정보로 확인됨: 오늘 09:00~17:00, 입장 마감 16:00.",
             "fix_hint": false
           },
           {
