@@ -9,6 +9,7 @@ import {
   POST as exceptionsPost,
 } from "@/app/api/admin/exceptions/route";
 import { POST as verifyPost } from "@/app/api/verify/route";
+import { verify } from "@/lib/service";
 import { backlogToCsv, buildBacklog } from "@/lib/store/backlog";
 import { allow, resetRateLimits } from "@/lib/store/rate";
 
@@ -23,6 +24,14 @@ beforeEach(() => {
   fs.copyFileSync(
     path.join(ORIG_CWD, "data", "places.json"),
     path.join(tmpDir, "data", "places.json"),
+  );
+  fs.copyFileSync(
+    path.join(ORIG_CWD, "data", "answers.json"),
+    path.join(tmpDir, "data", "answers.json"),
+  );
+  fs.copyFileSync(
+    path.join(ORIG_CWD, "data", "holidays.json"),
+    path.join(tmpDir, "data", "holidays.json"),
   );
   process.chdir(tmpDir);
 });
@@ -145,6 +154,65 @@ describe("admin exceptions API", () => {
       }),
     );
     expect(await listRes2.json()).toEqual([]);
+  });
+
+  it("점검⑤: 임시 휴관 등록 → 경복궁 즉시 conflict(closed_exception) → 삭제 → 다시 tight", async () => {
+    process.env.ADMIN_KEY = "test-admin-secret";
+    const stops = [
+      { place: "창덕궁", start: "10:00", stay_min: 120 },
+      { place: "인사동", start: "12:30" },
+      { place: "경복궁", start: "15:40", stay_min: 90 },
+      { place: "광화문 마켓", start: "19:00" },
+    ];
+    const fakeDeps = {
+      getPlace: async (cid: string) => ({
+        place: {
+          cid,
+          name_ko: cid,
+          hours_raw: null,
+          closed_raw: null,
+          business_raw: null,
+          lat: 37.57,
+          lng: 126.97,
+          fetched_at: "2026-12-06T18:40:00.000Z",
+        },
+        mode: "snapshot" as const,
+      }),
+      logVerdicts: () => {},
+    };
+
+    const postRes = await exceptionsPost(
+      new Request("http://localhost:3000/api/admin/exceptions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-key": "test-admin-secret",
+        },
+        body: JSON.stringify({
+          cid: "KOP000072",
+          date: "2026-12-14",
+          kind: "closed",
+          note: "임시 점검",
+        }),
+      }),
+    );
+    expect(postRes.status).toBe(201);
+    const { id } = (await postRes.json()) as { id: string };
+
+    const afterAdd = await verify({ stops, date: "2026-12-14", client: "web" }, fakeDeps);
+    expect(afterAdd.segments[2].time.verdict).toBe("conflict");
+    expect(afterAdd.segments[2].time.reason).toBe("closed_exception");
+
+    const delRes = await exceptionsDelete(
+      new Request(`http://localhost:3000/api/admin/exceptions?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: { "x-admin-key": "test-admin-secret" },
+      }),
+    );
+    expect(delRes.status).toBe(200);
+
+    const afterDel = await verify({ stops, date: "2026-12-14", client: "web" }, fakeDeps);
+    expect(afterDel.segments[2].time.verdict).toBe("tight");
   });
 });
 
@@ -341,6 +409,23 @@ describe("속도 제한 및 본문 100KB 제한", () => {
           "x-forwarded-for": "198.51.100.5",
         },
         body: JSON.stringify({ date: "2026-12-14", text: huge }),
+      }),
+    );
+    expect(r.status).toBe(413);
+    const body = (await r.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("TOO_LONG");
+  });
+
+  it("/api/verify에서 text·itinerary_text가 8000자를 넘으면 HTTP 413 TOO_LONG을 돌려준다", async () => {
+    const over8000 = "가".repeat(8001);
+    const r = await verifyPost(
+      new Request("http://localhost:3000/api/verify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.6",
+        },
+        body: JSON.stringify({ date: "2026-12-14", text: over8000 }),
       }),
     );
     expect(r.status).toBe(413);
