@@ -74,6 +74,45 @@ describe("/api/verify 글 입력", () => {
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: { code: "UPSTREAM", message } });
   });
+
+  it("④ 3일치 15곳(하루 5곳) 글 입력이 12곳 상한을 넘어 정상 판정된다", async () => {
+    const multiDayStops = [
+      // 2026-12-14 (월): 5곳
+      { place: "창덕궁", date: "2026-12-14", start: "10:00", stay_min: 120 },
+      { place: "인사동", date: "2026-12-14", start: "12:30" },
+      { place: "경복궁", date: "2026-12-14", start: "14:30", stay_min: 90 },
+      { place: "북촌한옥마을", date: "2026-12-14", start: "16:30" },
+      { place: "광화문 마켓", date: "2026-12-14", start: "19:00" },
+      // 2026-12-15 (화): 5곳
+      { place: "경복궁", date: "2026-12-15", start: "09:30", stay_min: 120 },
+      { place: "국립민속박물관", date: "2026-12-15", start: "12:00", stay_min: 60 },
+      { place: "덕수궁", date: "2026-12-15", start: "14:00", stay_min: 90 },
+      { place: "명동", date: "2026-12-15", start: "16:30" },
+      { place: "N서울타워", date: "2026-12-15", start: "19:30", stay_min: 60 },
+      // 2026-12-16 (수): 5곳
+      { place: "창덕궁", date: "2026-12-16", start: "10:00", stay_min: 120 },
+      { place: "종묘", date: "2026-12-16", start: "13:00", stay_min: 60 },
+      { place: "국립중앙박물관", date: "2026-12-16", start: "15:00", stay_min: 90 },
+      { place: "광장시장", date: "2026-12-16", start: "17:30" },
+      { place: "동대문디자인플라자", date: "2026-12-16", start: "19:30" },
+    ];
+    extractStopsMock.mockResolvedValue({ stops: multiDayStops, warnings: [] });
+
+    const res = await verifyPOST(
+      jsonRequest("http://localhost/api/verify", { date: "2026-12-14", text: "3일치 서울 일정" }),
+    );
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as VerifyResult;
+    expect(body.segments).toHaveLength(15);
+    expect(new Set(body.segments.map((s) => s.date))).toEqual(
+      new Set(["2026-12-14", "2026-12-15", "2026-12-16"]),
+    );
+    // 1일차 월요일 창덕궁 휴무, 2일차 화요일 경복궁 휴무, 3일차 수요일 창덕궁 정상
+    expect(body.segments[0].time.verdict).toBe("conflict");
+    expect(body.segments[5].time.verdict).toBe("conflict");
+    expect(body.segments[10].time.verdict).toBe("ok");
+  });
 });
 
 describe("MCP verify_itinerary 글 입력", () => {
