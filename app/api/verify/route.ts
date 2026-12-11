@@ -1,0 +1,75 @@
+import { z } from "zod";
+import { UpstreamError } from "@/lib/official/seoul";
+import { ServiceError, verify } from "@/lib/service";
+import type { ApiError } from "@/lib/types";
+
+const StopBodyZ = z.object({
+  place: z.string(),
+  date: z.string().optional(),
+  start: z.string().optional(),
+  stay_min: z.number().optional(),
+  quote: z.string().optional(),
+});
+
+const PrefsBodyZ = z.object({
+  buffer: z.enum(["tight", "normal", "relaxed"]).optional(),
+  walking: z.enum(["more", "normal", "less"]).optional(),
+});
+
+const VerifyBodyZ = z.object({
+  text: z.string().optional(),
+  itinerary_text: z.string().optional(),
+  stops: z.array(StopBodyZ).optional(),
+  date: z.string(),
+  prefs: PrefsBodyZ.optional(),
+  lang: z.enum(["ko", "en"]).optional(),
+});
+
+function errorResponse(code: ApiError["error"]["code"], message: string, status: number): Response {
+  const body: ApiError = { error: { code, message } };
+  return Response.json(body, { status });
+}
+
+export async function POST(req: Request): Promise<Response> {
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return errorResponse("BAD_INPUT", "올바른 JSON 형식이 아닙니다.", 400);
+  }
+
+  const parsed = VerifyBodyZ.safeParse(raw);
+  if (!parsed.success) {
+    return errorResponse("BAD_INPUT", "요청 입력 형식이 올바르지 않습니다.", 400);
+  }
+
+  const { text, itinerary_text, stops, date, prefs, lang } = parsed.data;
+
+  try {
+    const result = await verify({
+      text: text ?? itinerary_text,
+      stops,
+      date,
+      prefs,
+      lang,
+      client: "web",
+    });
+    return Response.json(result, { status: 200 });
+  } catch (err) {
+    if (err instanceof ServiceError) {
+      return errorResponse(err.code, err.message, err.status);
+    }
+    if (err instanceof UpstreamError) {
+      return errorResponse(
+        "UPSTREAM",
+        "공식 데이터 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        502,
+      );
+    }
+    return errorResponse(
+      "UPSTREAM",
+      "일정 확인 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+      500,
+    );
+  }
+}
