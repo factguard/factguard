@@ -34,6 +34,9 @@ export type CheckOpenInput = {
 };
 
 const WEEKDAYS: Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const DAYS_PER_WEEK = 7;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MAX_SLOTS = 3; // 시간제 관람 안내에 보여 줄 회차 수
 const WEEKDAY_KO: Record<Weekday, string> = {
   mon: "월요일", tue: "화요일", wed: "수요일", thu: "목요일", fri: "금요일", sat: "토요일", sun: "일요일",
 };
@@ -91,7 +94,7 @@ function rawText(official: OfficialPlace): string | undefined {
 }
 
 export function checkOpen(input: CheckOpenInput): OpenCheck {
-  const { answer, official, group, date, arrive, stay_min, exceptions } = input;
+  const { answer, official, group, date, arrive, stay_min, holidays, exceptions } = input;
   const wd = weekdayOf(date);
   const month = monthOf(date);
   const params: Record<string, string | number> = { weekday: wd, stay: stay_min };
@@ -117,6 +120,7 @@ export function checkOpen(input: CheckOpenInput): OpenCheck {
 
   let today: DayHours | null = null;
   let official_text: string | undefined;
+  let eventPeriod: { start: string; end: string } | null = null;
 
   if (hoursEx) {
     // 예외 값만 쓴다. last_entry가 없으면 그날은 입장 마감이 없다(정답표 값을 섞지 않는다).
@@ -134,25 +138,97 @@ export function checkOpen(input: CheckOpenInput): OpenCheck {
       return { verdict: "unknown", reason: "no_hours", params, fact: "no_info", ...(raw ? { official_text: raw } : {}) };
     }
 
-    // 4) 정기 휴무
-    if (answer.closed_weekdays.includes(wd)) {
+    const isHoliday = (d: string) => holidays.some((h) => h.date === d);
+    // 휴무 계열 충돌. 안내 문구는 휴무를 앞에 둔다.
+    const closed = (reason: ReasonCode): OpenCheck => {
       const mh = monthHours(answer.hours, month);
       const text = [closedText(answer), mh ? hoursText(month, mh) : null].filter(Boolean).join(" · ");
-      return {
-        verdict: "conflict",
-        reason: "closed_weekday",
-        params,
-        fact: "mismatch",
-        ...(text ? { official_text: text } : {}),
-      };
+      return { verdict: "conflict", reason, params, fact: "mismatch", ...(text ? { official_text: text } : {}) };
+    };
+
+    // a) 행사 기간
+    if (answer.type === "event" && answer.period) {
+      const { start, end } = answer.period;
+      params.start = start;
+      params.end = end;
+      if (date < start || date > end) {
+        return {
+          verdict: "conflict",
+          reason: "event_out_of_period",
+          params,
+          fact: "mismatch",
+          official_text: `행사 기간 ${start}~${end}`,
+        };
+      }
+      eventPeriod = answer.period;
     }
 
-    // 5) A2b에서 추가할 자리: 행사 기간, 날짜 휴무, 공휴일 규칙, n번째 요일, 시간제 관람
+    // b) 날짜 휴무 (MM-DD)
+    if (answer.closed_dates.includes(date.slice(5))) {
+      params.reason = `${month}월 ${Number(date.slice(8, 10))}일`;
+      return closed("closed_date");
+    }
+
+    // c) 명절: 연휴 중 당일만 쉬는지 데이터로 구분할 수 없다
+    const holidayToday = holidays.find((h) => h.date === date);
+    if (holidayToday && answer.closed_lunar.some((n) => holidayToday.name.includes(n))) {
+      params.holiday = holidayToday.name;
+      return { verdict: "unknown", reason: "holiday_rule_unknown", params, fact: "confirmed" };
+    }
+
+    // d) 정기 휴무 + 공휴일 규칙
+    const closedDay = (d: string) => answer.closed_weekdays.includes(weekdayOf(d));
+    if (answer.holiday_rule === "none") {
+      if (closedDay(date)) return closed("closed_weekday");
+    } else if (answer.holiday_rule === "next_weekday_if_holiday") {
+      if (closedDay(date) && !isHoliday(date)) return closed("closed_weekday");
+      if (!closedDay(date) && closedAfterHoliday(date, closedDay, isHoliday)) return closed("closed_after_holiday");
+    } else {
+      if (closedDay(date) && isHoliday(date)) {
+        if (holidayToday) params.holiday = holidayToday.name;
+        return { verdict: "unknown", reason: "holiday_rule_unknown", params, fact: "confirmed" };
+      }
+      if (closedDay(date)) return closed("closed_weekday");
+    }
+
+    // e) n번째 요일 휴무
+    const nth = Math.ceil(Number(date.slice(8, 10)) / 7);
+    const nthRule = answer.closed_nth_weekday?.find((r) => r.months.includes(month) && r.weekday === wd && r.nth === nth);
+    if (nthRule) {
+      params.note = nthRule.note;
+      return closed("closed_rule");
+    }
+
+    // f) 시간제 관람
+    const g = answer.guided_only;
+    if (
+      g &&
+      g.weekdays.includes(wd) &&
+      !(g.except_holidays && isHoliday(date)) &&
+      !(g.except_last_wed && wd === "wed" && monthOf(addDays(date, 7)) !== month)
+    ) {
+      const h = pickHours(answer.hours, month, wd);
+      if (h) {
+        params.hours = `${h.open}~${h.close}`;
+        if (h.last_entry) params.last = h.last_entry;
+      }
+      params.duration = g.duration_min;
+      const guidedBase = {
+        params,
+        ...(h ? { hours_today: h, official_text: [hoursText(month, h), closedText(answer)].filter(Boolean).join(" · ") } : {}),
+      };
+      if (arrive === null) return { verdict: "unknown", reason: "no_start_time", fact: "confirmed", ...guidedBase };
+      const next = nextSlots(g.slots, month, toMin(arrive));
+      if (next.length === 0) return { verdict: "conflict", reason: "guided_no_slot", fact: "confirmed", ...guidedBase };
+      params.slots = next.map((s) => `${s.time}(${s.lang})`).join(", ");
+      return { verdict: "tight", reason: "guided_only", fact: "confirmed", visit_start: next[0].time, ...guidedBase };
+    }
 
     // 6) 그날 운영시간
     today = pickHours(answer.hours, month, wd);
     if (!today) return { verdict: "unknown", reason: "no_hours", params, fact: "no_info" };
     official_text = [hoursText(month, today), closedText(answer)].filter(Boolean).join(" · ");
+    if (eventPeriod) official_text = `행사 기간 ${eventPeriod.start}~${eventPeriod.end} · ${hoursText(month, today)}`;
   }
 
   params.open = today.open;
@@ -186,10 +262,46 @@ export function checkOpen(input: CheckOpenInput): OpenCheck {
     return { verdict: "tight", reason: "cut_by_close", fact: "confirmed", visit_start, ...base };
   }
 
-  // 10) 가능
+  // 10) 가능. 행사 기간 안이면 ok_event
+  if (eventPeriod) return { verdict: "ok", reason: "ok_event", fact: "confirmed", visit_start, ...base };
   if (arriveMin < openMin) {
     params.wait = openMin - arriveMin;
     return { verdict: "ok", reason: "ok_wait_open", fact: "confirmed", visit_start, ...base };
   }
   return { verdict: "ok", reason: "ok_confirmed", fact: "confirmed", visit_start, ...base };
+}
+
+function addDays(date: string, n: number): string {
+  return new Date(Date.parse(date + "T00:00:00Z") + n * MS_PER_DAY).toISOString().slice(0, 10);
+}
+
+// next_weekday_if_holiday: 바로 앞 정기 휴무일이 공휴일이었고, 그날부터 어제까지 모두 공휴일이면
+// 오늘(그 뒤 첫 비공휴일)이 대신 쉰다.
+function closedAfterHoliday(date: string, closedDay: (d: string) => boolean, isHoliday: (d: string) => boolean): boolean {
+  if (isHoliday(date)) return false;
+  for (let back = 1; back <= DAYS_PER_WEEK; back++) {
+    const d = addDays(date, -back);
+    if (!isHoliday(d)) return false;
+    if (closedDay(d)) return true;
+  }
+  return false;
+}
+
+type Slot = { lang: string; times: string[]; months?: number[] };
+
+// 도착 이후 회차 중 언어별로 가장 가까운 것을 시각순으로 최대 MAX_SLOTS개
+function nextSlots(slots: Slot[], month: number, arriveMin: number): { lang: string; time: string }[] {
+  const nearest = new Map<string, string>();
+  for (const s of slots) {
+    if (s.months && !s.months.includes(month)) continue;
+    for (const t of s.times) {
+      if (toMin(t) < arriveMin) continue;
+      const cur = nearest.get(s.lang);
+      if (!cur || toMin(t) < toMin(cur)) nearest.set(s.lang, t);
+    }
+  }
+  return [...nearest.entries()]
+    .map(([lang, time]) => ({ lang, time }))
+    .sort((a, b) => toMin(a.time) - toMin(b.time))
+    .slice(0, MAX_SLOTS);
 }
