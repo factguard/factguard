@@ -41,4 +41,30 @@ describe("영문 동네·지역 이름 → street", () => {
     const r = await isOpenByName({ place: "Myeongdong", date: DATE }, deps());
     expect(r.reason).toBe("street");
   });
+
+  it("검색으로 찾았지만 공식 상세가 없는 지역 이름(실서버 Hongdae KOP000032·Itaewon KOP002077) → street, verify·is_open", async () => {
+    const d = deps();
+    d.linkPlace = async (q) => ({ query: q, cid: q === "Hongdae" ? "KOP000032" : "ENP0000001", match: "search", category: "attraction" });
+    const r = await verify({ stops: [{ place: "Hongdae", start: "12:00" }, { place: "Itaewon", start: "15:00" }], date: DATE, client: "web" }, d);
+    expect(r.segments.map((s) => s.time.reason)).toEqual(["street", "street"]);
+    expect((await isOpenByName({ place: "Hongdae", date: DATE }, d)).reason).toBe("street");
+  });
+
+  it("검색으로 찾았지만 공식 상세가 없는 가게 이름은 그대로 not_linked", async () => {
+    const d = deps();
+    d.linkPlace = async (q) => ({ query: q, cid: "KOP0000009", match: "search", category: "restaurant" });
+    const r = await verify({ stops: [{ place: "Myeongdong Kyoja", start: "12:00" }], date: DATE, client: "web" }, d);
+    expect(r.segments[0].time.reason).toBe("not_linked");
+  });
+
+  it("한국어 cid(KOP)로 찾은 곳은 지역 이름이어도 그대로(공식 데이터로 판정)", async () => {
+    const d = deps();
+    d.linkPlace = async (q) => ({ query: q, cid: "KOP0000001", name_ko: "명동 쇼핑", match: "search", category: "shopping" });
+    d.getPlace = async (cid) => ({
+      place: { cid, name_ko: "명동 쇼핑", hours_raw: "각 매장에 따라 차이가 있음", closed_raw: null, business_raw: null, lat: 37.56, lng: 126.98 },
+      mode: "live",
+    });
+    const r = await verify({ stops: [{ place: "Myeongdong", start: "12:00" }], date: DATE, client: "web" }, d);
+    expect(r.segments[0].time.reason).toBe("no_hours");
+  });
 });

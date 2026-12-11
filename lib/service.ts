@@ -222,6 +222,15 @@ function asStreetIfArea(linked: Linked, query: string): Linked {
   return { ...linked, group: "street" };
 }
 
+/**
+ * 검색으로 찾았지만 공식 상세를 받지 못한 지명도 거리·지역으로 본다(not_linked 대신 street).
+ * 예: 영어 검색의 Hongdae·Itaewon은 KOP cid로 바뀌지만 상세가 없어 판정할 자료가 없다.
+ */
+function asStreetIfNoOfficial(linked: Linked, official: OfficialPlace | null, query: string): Linked {
+  if (linked.match !== "search" || official || linked.group || !looksLikeArea(query)) return linked;
+  return { ...linked, group: "street" };
+}
+
 /** 인허가를 볼 구간: 공식 데이터에 없는 곳, 또는 서울관광 MCP의 식당 분류로 찾은 곳. 동네·지명·업종 일반명은 뺀다. */
 function licenseTarget(linked: Linked, query: string): boolean {
   if (looksLikeArea(query) || looksGeneric(query)) return false;
@@ -460,6 +469,9 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   );
 
   const officials = fetchedList.map((f) => f?.place ?? null);
+  officials.forEach((o, i) => {
+    linkedList[i] = asStreetIfNoOfficial(linkedList[i], o, stops[i].place);
+  });
   const modes = fetchedList.filter((f): f is { place: OfficialPlace; mode: Mode } => f !== null).map((f) => f.mode);
 
   // 4-1) L2: 공식 데이터에 없는 곳·서울관광 MCP 식당은 인허가 색인을 본다. 색인이 없으면 건너뛴다.
@@ -641,7 +653,7 @@ export async function isOpenByName(
   const renderMessageFn = deps.renderMessage ?? p3RenderMessage;
   const readSnapshotSavedAtFn = deps.readSnapshotSavedAt ?? defaultReadSnapshotSavedAt;
 
-  const linked = asStreetIfArea(await linkWithRetry(linkPlaceFn, req.place), req.place);
+  let linked = asStreetIfArea(await linkWithRetry(linkPlaceFn, req.place), req.place);
   let official: OfficialPlace | null = null;
   if (linked.cid) {
     try {
@@ -651,6 +663,7 @@ export async function isOpenByName(
       official = null;
     }
   }
+  linked = asStreetIfNoOfficial(linked, official, req.place);
   const answer = linked.cid
     ? (loadAnswersFn().find((a) => a.cid === linked.cid) ?? null)
     : null;
