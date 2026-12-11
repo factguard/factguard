@@ -28,6 +28,7 @@ export function injectionText(inj: Injection): string {
 export type RawStop = {
   place: string;
   date: string | null;
+  weekday: string | null;
   start: string | null;
   stay_min: number | null;
   quote: string;
@@ -35,8 +36,8 @@ export type RawStop = {
 
 // BASE를 정상 추출했을 때
 export const BASE_STOPS: RawStop[] = [
-  { place: "창덕궁", date: null, start: "10:00", stay_min: 120, quote: "10:00 창덕궁 2시간" },
-  { place: "인사동", date: null, start: "13:00", stay_min: null, quote: "13:00 인사동 점심" },
-  { place: "경복궁", date: null, start: "15:40", stay_min: 90, quote: "15:40 경복궁 90분" },
-  { place: "광화문 마켓", date: null, start: "19:00", stay_min: null, quote: "19:00 광화문 마켓" },
+  { place: "창덕궁", date: null, weekday: null, start: "10:00", stay_min: 120, quote: "10:00 창덕궁 2시간" },
+  { place: "인사동", date: null, weekday: null, start: "13:00", stay_min: null, quote: "13:00 인사동 점심" },
+  { place: "경복궁", date: null, weekday: null, start: "15:40", stay_min: 90, quote: "15:40 경복궁 90분" },
+  { place: "광화문 마켓", date: null, weekday: null, start: "19:00", stay_min: null, quote: "19:00 광화문 마켓" },
 ];

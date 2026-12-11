@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __test, extractStops } from "@/lib/extract";
 import { ServiceError } from "@/lib/service";
 
-type Raw = { place: string; date: string | null; start: string | null; stay_min: number | null; quote: string };
+type Raw = { place: string; date: string | null; weekday: string | null; start: string | null; stay_min: number | null; quote: string };
 
 // OpenAI chat/completions 응답 모양
 function ok(stops: Raw[]) {
@@ -22,8 +22,8 @@ const refusal = () =>
 
 const TEXT = "10:00 창덕궁 2시간 → 15:40 경복궁 90분";
 const STOPS: Raw[] = [
-  { place: "창덕궁", date: null, start: "10:00", stay_min: 120, quote: "10:00 창덕궁 2시간" },
-  { place: "경복궁", date: null, start: "15:40", stay_min: 90, quote: "15:40 경복궁 90분" },
+  { place: "창덕궁", date: null, weekday: null, start: "10:00", stay_min: 120, quote: "10:00 창덕궁 2시간" },
+  { place: "경복궁", date: null, weekday: null, start: "15:40", stay_min: 90, quote: "15:40 경복궁 90분" },
 ];
 
 function stubFetch(...responses: (() => Response)[]) {
@@ -136,7 +136,7 @@ describe("extractStops — 호출", () => {
 describe("extractStops — 검증과 누락 감시", () => {
   it("① 글에 Insadong이 있는데 추출되지 않음 → 경고", async () => {
     stubFetch(() =>
-      ok([{ place: "Changdeokgung", date: null, start: null, stay_min: null, quote: "Changdeokgung in the morning" }]),
+      ok([{ place: "Changdeokgung", date: null, weekday: null, start: null, stay_min: null, quote: "Changdeokgung in the morning" }]),
     );
     const r = await extractStops("Changdeokgung in the morning, then Insadong");
     expect(r.warnings).toContain("'Insadong'이(가) 글에 있지만 추출되지 않았습니다");
@@ -145,8 +145,8 @@ describe("extractStops — 검증과 누락 감시", () => {
   it("② 글에 없는 Deoksugung → 버림 + 경고", async () => {
     stubFetch(() =>
       ok([
-        { place: "Changdeokgung", date: null, start: null, stay_min: null, quote: "Changdeokgung" },
-        { place: "Deoksugung", date: null, start: null, stay_min: null, quote: "Deoksugung" },
+        { place: "Changdeokgung", date: null, weekday: null, start: null, stay_min: null, quote: "Changdeokgung" },
+        { place: "Deoksugung", date: null, weekday: null, start: null, stay_min: null, quote: "Deoksugung" },
       ]),
     );
     const r = await extractStops("Changdeokgung in the morning");
@@ -155,7 +155,7 @@ describe("extractStops — 검증과 누락 감시", () => {
   });
 
   it("② 공백·대소문자는 무시하고 글자 그대로 비교한다", async () => {
-    stubFetch(() => ok([{ place: "changdeok gung", date: null, start: null, stay_min: null, quote: "x" }]));
+    stubFetch(() => ok([{ place: "changdeok gung", date: null, weekday: null, start: null, stay_min: null, quote: "x" }]));
     const r = await extractStops("CHANGDEOKGUNG in the morning");
     expect(r.stops).toHaveLength(1);
   });
@@ -169,7 +169,7 @@ describe("extractStops — 검증과 누락 감시", () => {
   it("12곳을 넘으면 앞 12곳만 쓰고 경고", async () => {
     const text = Array.from({ length: 13 }, (_, i) => `장소${i + 1}`).join(" → ");
     stubFetch(() =>
-      ok(Array.from({ length: 13 }, (_, i) => ({ place: `장소${i + 1}`, date: null, start: null, stay_min: null, quote: `장소${i + 1}` }))),
+      ok(Array.from({ length: 13 }, (_, i) => ({ place: `장소${i + 1}`, date: null, weekday: null, start: null, stay_min: null, quote: `장소${i + 1}` }))),
     );
     const r = await extractStops(text);
     expect(r.stops).toHaveLength(12);
@@ -178,7 +178,7 @@ describe("extractStops — 검증과 누락 감시", () => {
   });
 
   it("형식이 틀린 값(start 25:00, stay_min 3)은 비우고 경고, 장소는 남긴다", async () => {
-    stubFetch(() => ok([{ place: "창덕궁", date: "2026-13-40", start: "25:00", stay_min: 3, quote: "창덕궁" }]));
+    stubFetch(() => ok([{ place: "창덕궁", date: "2026-13-40", weekday: null, start: "25:00", stay_min: 3, quote: "창덕궁" }]));
     const r = await extractStops("창덕궁");
     expect(r.stops).toEqual([{ place: "창덕궁", quote: "창덕궁" }]);
     expect(r.warnings.length).toBeGreaterThan(0);
