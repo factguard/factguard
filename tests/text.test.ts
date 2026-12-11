@@ -154,6 +154,12 @@ const EXPECTED: Record<MessageCode, { ko: string; en: string }> = {
     ko: "일정 전체를 2026-12-14(월요일)로 옮기면 충돌이 없습니다.",
     en: "Moving the whole day to 2026-12-14 (Monday) removes the conflict.",
   },
+  // 공용 값(from 창덕궁, to 덕수궁)으로 채운 모양. 실제 날짜 값은 아래 "여러 날 고치기 문구"에서 본다.
+  // "{to}로"는 받침이 있으면 틀리므로 {to}의 받침으로 으로/로를 고른다(날짜 "…일(수)"는 ㄹ받침이라 "로").
+  fix_swap_day_multi: {
+    ko: "그날 일정을 창덕궁에서 덕수궁으로 옮기면 충돌이 없습니다.",
+    en: "Moving that day's plan from Changdeokgung to Deoksugung removes the conflict.",
+  },
   // 표는 "{to}(…)로"이지만 받침이 있으면 "으로"가 맞다(덕수궁 → 으로).
   fix_replace_place: {
     ko: "창덕궁 대신 덕수궁(약 1.2km, 그 시각 운영)으로 바꾸면 충돌이 없습니다.",
@@ -169,8 +175,8 @@ const EXPECTED: Record<MessageCode, { ko: string; en: string }> = {
 const LANGS: Lang[] = ["ko", "en"];
 
 describe("renderMessage — 표 그대로", () => {
-  test("코드 목록이 ReasonCode 25개 + 고치기 3개", () => {
-    expect(MESSAGE_CODES).toHaveLength(28);
+  test("코드 목록이 ReasonCode 25개 + 고치기 4개", () => {
+    expect(MESSAGE_CODES).toHaveLength(29);
     expect([...MESSAGE_CODES].sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 
@@ -528,5 +534,27 @@ describe("시간제 관람 회차 정렬 (M8)", () => {
     ).toBe(
       "Jongmyo allows guided tours only on Mondays. Next tours: 10:00(en), 12:00(en), 09:20(ko), 10:20(ko).",
     );
+  });
+});
+
+describe("여러 날 고치기 문구(fix_swap_day_multi)", () => {
+  test("ko: 그날 일정을 {from}에서 {to}로", () => {
+    expect(renderMessage("fix_swap_day_multi", { from: "1월 19일(화)", to: "1월 20일(수)" }, "ko")).toBe(
+      "그날 일정을 1월 19일(화)에서 1월 20일(수)로 옮기면 충돌이 없습니다.",
+    );
+  });
+  test("ko: 받침 있는 요일이어도 날짜(…일)는 ㄹ받침이라 '로'", () => {
+    expect(renderMessage("fix_swap_day_multi", { from: "1월 19일(화)", to: "1월 21일(목)" }, "ko")).toBe(
+      "그날 일정을 1월 19일(화)에서 1월 21일(목)로 옮기면 충돌이 없습니다.",
+    );
+  });
+  test("en", () => {
+    expect(renderMessage("fix_swap_day_multi", { from: "Jan 19 (Tue)", to: "Jan 20 (Wed)" }, "en")).toBe(
+      "Moving that day's plan from Jan 19 (Tue) to Jan 20 (Wed) removes the conflict.",
+    );
+  });
+  test("값이 없으면 날짜 없이", () => {
+    expect(renderMessage("fix_swap_day_multi", {}, "ko")).toBe("그날 일정을 다른 날로 옮기면 충돌이 없습니다.");
+    expect(renderMessage("fix_swap_day_multi", {}, "en")).toBe("Moving that day's plan to another date removes the conflict.");
   });
 });

@@ -81,9 +81,24 @@ describe("M5 여러 날 일정의 고치기", () => {
     expect(rep!.stops[4]).toEqual(TRIP[4]);
   });
 
-  it("swap 문구는 그날 기준 날짜로 쓴다(1월 19일(화) → …)", async () => {
+  it("swap 문구는 그날 기준으로 쓴다(그날 일정을 1월 19일(화)에서 1월 20일(수)로)", async () => {
     const { candidates } = await suggestFix({ stops: TRIP, date: "2027-01-19", segment_idx: GBG }, deps);
     const swap = byStrategy(candidates, "swap_day")!;
-    expect(swap.why).toMatch(/1월 19일\(화\) → \d{1,2}월 \d{1,2}일\([월화수목금토일]\)/);
+    expect(swap.date).toBe("2027-01-20");
+    expect(swap.why).toContain("그날 일정을 1월 19일(화)에서 1월 20일(수)로");
+    expect(swap.why).not.toContain("일정 전체를");
+  });
+
+  it("swap 문구 영어: Moving that day's plan from Jan 19 (Tue) to Jan 20 (Wed)", async () => {
+    const { candidates } = await suggestFix({ stops: TRIP, date: "2027-01-19", segment_idx: GBG, lang: "en" }, deps);
+    const swap = byStrategy(candidates, "swap_day")!;
+    expect(swap.why).toBe("Moving that day's plan from Jan 19 (Tue) to Jan 20 (Wed) removes the conflict.");
+  });
+
+  it("하루 일정 swap 문구는 그대로 '일정 전체를'", async () => {
+    const oneDay: Stop[] = [{ place: "경복궁", start: "10:00", stay_min: 90 }];
+    const { candidates } = await suggestFix({ stops: oneDay, date: "2027-01-19", segment_idx: 0 }, deps);
+    const swap = byStrategy(candidates, "swap_day")!;
+    expect(swap.why).toMatch(/^일정 전체를 2027-01-20\(수요일\)로 옮기면 충돌이 없습니다\.$/);
   });
 });
