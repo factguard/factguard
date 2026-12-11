@@ -9,7 +9,9 @@ import { buildFixBody, fix, verify, type VerifyBody } from "@/lib/api";
 import type { FixCandidate, Stop, VerifyResult } from "@/lib/types";
 import {
   DEFAULT_PREFS,
+  LONG_WAIT_TEXT,
   fixedViewTitle,
+  isLongText,
   prefsBody,
   rulesLine,
   stopsFromResult,
@@ -18,7 +20,8 @@ import {
 
 type State =
   | { status: "idle" }
-  | { status: "loading" }
+  // long: 글로 보낸 긴 일정이면 대기 안내를 띄운다(M4).
+  | { status: "loading"; long: boolean }
   | { status: "error"; message: string; last: VerifyBody }
   | {
       status: "done";
@@ -31,7 +34,7 @@ type State =
     };
 
 type Action =
-  | { type: "start" }
+  | { type: "start"; long: boolean }
   | { type: "fail"; message: string; last: VerifyBody }
   | { type: "done"; result: VerifyResult; stops: Stop[] }
   | { type: "fix"; fix: FixState }
@@ -40,7 +43,7 @@ type Action =
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case "start":
-      return { status: "loading" };
+      return { status: "loading", long: action.long };
     case "fail":
       return { status: "error", message: action.message, last: action.last };
     case "done":
@@ -84,7 +87,7 @@ export default function Home() {
   }, [shown]);
 
   async function run(body: VerifyBody) {
-    dispatch({ type: "start" });
+    dispatch({ type: "start", long: isLongText(body) });
     try {
       const result = await verify(body);
       const stops = body.stops ?? stopsFromResult(result);
@@ -159,6 +162,7 @@ export default function Home() {
           {state.status === "loading" && (
             <div role="status" className="flex flex-col gap-2">
               <p>공식 데이터와 대조하는 중입니다…</p>
+              {state.long && <p className="text-zinc-600">{LONG_WAIT_TEXT}</p>}
               {/* 구간 자리 회색 막대 4개 */}
               {[0, 1, 2, 3].map((i) => (
                 <div

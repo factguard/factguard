@@ -2,6 +2,7 @@
 import type {
   Exception,
   FixCandidate,
+  Lang,
   PlaceEntry,
   Prefs,
   Segment,
@@ -107,6 +108,84 @@ export function modeNote(mode: VerifyResult["mode"]): string | null {
   return mode === "live" ? null : "저장된 공식 데이터 기준";
 }
 
+// ---------- M4 날짜별 묶기 ----------
+
+const WD_SHORT_KO = ["일", "월", "화", "수", "목", "금", "토"];
+const WD_SHORT_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_EN = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** 날짜 묶음 머리글: "1월 13일 (수)", lang en이면 "Wed, Jan 13". 요일은 UTC로 계산(서버 시간대 영향 없음). */
+export function dayHeader(date: string, lang: Lang = "ko"): string {
+  const d = new Date(date + "T00:00:00Z");
+  const m = d.getUTCMonth();
+  const day = d.getUTCDate();
+  const wd = d.getUTCDay();
+  return lang === "en"
+    ? `${WD_SHORT_EN[wd]}, ${MONTH_EN[m]} ${day}`
+    : `${m + 1}월 ${day}일 (${WD_SHORT_KO[wd]})`;
+}
+
+export type DayGroup = {
+  date: string;
+  segments: Segment[];
+  summary: Record<TimeVerdict, number>;
+};
+
+/** 구간을 날짜로 묶는다. 묶음은 날짜순, 묶음 안은 원래 순서. 개수는 받은 판정을 셀 뿐이다. */
+export function groupByDate(result: VerifyResult): DayGroup[] {
+  const byDate = new Map<string, Segment[]>();
+  for (const seg of result.segments) {
+    const list = byDate.get(seg.date);
+    if (list) list.push(seg);
+    else byDate.set(seg.date, [seg]);
+  }
+  return [...byDate.keys()].sort().map((date) => {
+    const segments = byDate.get(date)!;
+    const summary = { ok: 0, tight: 0, conflict: 0, unknown: 0 };
+    for (const seg of segments) summary[seg.time.verdict]++;
+    return { date, segments, summary };
+  });
+}
+
+/** 맨 위 요약의 날짜: 하루면 "2026-12-14 (월요일)", 여러 날이면 "2027-01-12~01-14 · 3일 일정". */
+export function summaryDateText(result: VerifyResult): string {
+  const dates = groupByDate(result).map((g) => g.date);
+  if (dates.length <= 1)
+    return `${result.date} (${WEEKDAY_KO[result.weekday]})`;
+  const first = dates[0];
+  const last = dates[dates.length - 1];
+  const end = last.slice(0, 4) === first.slice(0, 4) ? last.slice(5) : last;
+  return `${first}~${end} · ${dates.length}일 일정`;
+}
+
+export const DATE_IGNORED_HINT = "글에 날짜가 있으면 날짜 칸은 무시됩니다";
+export const LONG_WAIT_TEXT = "긴 일정은 10~20초 걸릴 수 있어요";
+
+// 이 글자 수 이상인 글은 GPT가 오래 걸린다(2일치 852자에 약 12초, M1 실측).
+const LONG_TEXT_CHARS = 400;
+
+/** 글로 보내는 긴 일정이면 불러오는 중에 대기 안내를 띄운다. 장소 목록(예시)은 빠르다. */
+export function isLongText(body: {
+  text?: string;
+  stops?: Stop[];
+  date?: string;
+}): boolean {
+  return !body.stops && (body.text?.length ?? 0) >= LONG_TEXT_CHARS;
+}
+
 // ---------- P4 근거·경고 ----------
 
 export const SOURCE_LINE =
@@ -192,10 +271,13 @@ export function fixedViewTitle(date: string): string {
   return `고친 일정 · 날짜 ${date}`;
 }
 
-/** 글로 검사한 결과에서 고치기에 보낼 stops를 다시 만든다. 머무름은 사용자가 준 것(given)만 넣는다. */
+/** 글로 검사한 결과에서 고치기에 보낼 stops를 다시 만든다. 머무름은 사용자가 준 것(given)만 넣는다.
+ *  여러 날 결과면 구간 날짜도 남긴다(옵션을 바꿔 다시 검사해도 날짜별로 판정되게). */
 export function stopsFromResult(result: VerifyResult): Stop[] {
+  const multiDay = new Set(result.segments.map((s) => s.date)).size > 1;
   return result.segments.map((s) => ({
     place: s.place.query,
+    ...(multiDay ? { date: s.date } : {}),
     ...(s.planned_start ? { start: s.planned_start } : {}),
     ...(s.stay_src === "given" ? { stay_min: s.stay_min } : {}),
   }));
