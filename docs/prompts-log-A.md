@@ -20,3 +20,4 @@
 | 2026-12-12 04:22 | 거리·지역 표시 | 통과 | unknown+street를 화면에서 거리·지역으로 구분(줄·요약·날짜별 요약·고치기 다시 검사), API summary는 그대로 |
 | 2026-12-12 04:36 | M5 문구 | 통과 | 여러 날 고치기 swap 문구를 fix_swap_day_multi("그날 일정을 {from}에서 {to}로")로, 하루 일정은 그대로 |
 | 2026-12-12 04:43 | 영어 검색 | 통과 | searchPlaces language 옵션, detailSchema langCids, getKoCid(ENP→KOP, 캐시, 실패 null). 실측 ENP021278→KOP021278 롯데월드타워 |
+| 2026-12-12 08:04 | 영문 병기 | 통과 | 영어로 쓴 장소를 공식 한국어 이름과 함께: 웹 "경복궁 · Gyeongbokgung Palace", en 문장 "Gyeongbokgung Palace (경복궁)"(verify·is_open), MCP 안내문 한 줄. ko 문장 그대로 |

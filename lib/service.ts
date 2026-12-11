@@ -297,6 +297,20 @@ function p3RenderMessage(
   return key === "disclaimer" ? DISCLAIMER[lang] : renderMessage(key, params, lang);
 }
 
+// 영어 문장에서만: 영어(라틴 문자)로 쓴 장소가 공식 한국어 이름과 다르면 {place}를 "query (name_ko)"로 넘긴다
+// (예: "Gyeongbokgung Palace (경복궁) is closed on Tuesdays."). ko는 손대지 않는다(조사 계산 그대로).
+// params.place가 없는 문장(장소 이름을 안 쓰는 문장)은 그대로 둔다.
+function bilingualParams(
+  params: Record<string, string | number>,
+  query: string,
+  nameKo: string | undefined,
+  lang: Lang,
+): Record<string, string | number> {
+  if (lang !== "en" || params.place === undefined || !nameKo) return params;
+  if (query === nameKo || !/[A-Za-z]/.test(query)) return params;
+  return { ...params, place: `${query} (${nameKo})` };
+}
+
 function defaultReadSnapshotSavedAt(): string | null {
   try {
     const snapPath = path.join(process.cwd(), "data", "snapshot", "places.json");
@@ -583,7 +597,11 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   // 6) EngineSegment -> Segment (message 렌더링, params 제거)
   const segments: Segment[] = engineSegments.map((es) => {
     const { params, ...rest } = es;
-    const message = renderMessageFn(rest.time.reason, params, lang);
+    const message = renderMessageFn(
+      rest.time.reason,
+      bilingualParams(params, rest.place.query, rest.place.name_ko, lang),
+      lang,
+    );
     const source = rest.fact.source
       ? { ...rest.fact.source, as_of: rest.fact.source.as_of ?? dataAsOf }
       : {
@@ -709,7 +727,11 @@ export async function isOpenByName(
       return {
         open: out.time.verdict === "conflict" ? false : null,
         reason: out.time.reason,
-        message: renderMessageFn(out.time.reason, out.params, lang),
+        message: renderMessageFn(
+          out.time.reason,
+          bilingualParams(out.params, req.place, String(out.params.place ?? ""), lang),
+          lang,
+        ),
         source: licenseSource(hit, licenseIndex),
       };
     }
@@ -722,7 +744,11 @@ export async function isOpenByName(
         ? false
         : null;
 
-  const message = renderMessageFn(checked.reason, checked.params, lang);
+  const message = renderMessageFn(
+    checked.reason,
+    bilingualParams(checked.params, req.place, answer?.name_ko ?? official?.name_ko, lang),
+    lang,
+  );
   const cid = linked.cid ?? answer?.cid ?? official?.cid;
   const url = answer?.source_url ?? official?.homepage;
   const asOf =
