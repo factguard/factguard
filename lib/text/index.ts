@@ -103,9 +103,18 @@ const TEMPLATES: Record<MessageCode, Record<Lang, Template>> = {
     ],
   },
   // 장소 종류(거리형 포함)와 상관없이 같은 문장. 장소 이름을 넣지 않는다.
+  // 순서 역전(from_start)·겹침(from_end)이면 앞 일정 이름을 넣어 까닭을 말한다. 그 밖에는 장소 이름 없이 늦게 도착.
   late: {
-    ko: "계획보다 [{late}분 ]늦게 도착합니다.",
-    en: "You would arrive [{late} min ]later than planned.",
+    ko: [
+      "앞 일정 {from}({from_start})보다 이른 시각입니다. 방문 순서를 바꿔 보세요.",
+      "앞 일정 {from}이/가 {from_end}에 끝나 시간이 겹칩니다. 시작을 늦추거나 앞 일정을 줄여 보세요.",
+      "계획보다 [{late}분 ]늦게 도착합니다.",
+    ],
+    en: [
+      "Planned before the previous stop, {from} ({from_start}). Try swapping the order.",
+      "Overlaps with the previous stop, {from}, which ends at {from_end}. Start later or shorten it.",
+      "You would arrive [{late} min ]later than planned.",
+    ],
   },
   tight_slack: {
     ko: [

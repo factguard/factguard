@@ -237,6 +237,8 @@ const NOTE_KO: Record<string, string> = {
   license_open: "서울시 식품 인허가 데이터상 영업 중",
   license_closed: "서울시 식품 인허가 데이터에 폐업으로 등록되어 있습니다",
   stay_from_gap: "다음 일정 시각까지 머무는 것으로 계산했습니다",
+  order_reversed: "앞 일정보다 이른 시각이라 순서가 뒤바뀌었습니다",
+  overlap: "앞 일정이 끝나기 전에 시작해 시간이 겹칩니다",
 };
 
 export function noteText(code: string): string | null {
