@@ -26,6 +26,8 @@ describe("영문 풀네임 별칭", () => {
     ["Deoksu Palace", "deoksugung"],
     ["Gyeonghui Palace", "gyeonghuigung"],
     ["Insa-dong", "insadong"],
+    ["남산타워", "namsan_tower"],
+    ["남산 타워", "namsan_tower"],
   ])("%s → alias %s", async (q, key) => {
     const r = await linkPlace(q);
     expect(r).toMatchObject({ query: q, match: "alias", key });
