@@ -104,7 +104,7 @@ const EXPECTED: Record<MessageCode, { ko: string; en: string }> = {
   },
   ok_confirmed: {
     ko: "공식 정보로 확인됨: 오늘 09:00~17:00, 입장 마감 16:00.",
-    en: "Confirmed by official data: open 09:00~17:00 today, last entry 16:00.",
+    en: "Confirmed by official data: open 09:00–17:00 today, last entry 16:00.",
   },
   ok_wait_open: {
     ko: "09:00에 문을 엽니다. 약 15분 기다린 뒤 관람할 수 있습니다.",
@@ -112,11 +112,11 @@ const EXPECTED: Record<MessageCode, { ko: string; en: string }> = {
   },
   ok_event: {
     ko: "행사 기간(2026-12-11~2027-01-10) 중이며 오늘 09:00~17:00 운영합니다.",
-    en: "Within the event period (2026-12-11–2027-01-10); open 09:00~17:00 today.",
+    en: "Within the event period (2026-12-11–2027-01-10); open 09:00–17:00 today.",
   },
   no_start_time: {
     ko: "시작 시각이 없어 시간은 확인하지 못했습니다. 오늘 운영: 09:00~17:00.",
-    en: "No start time given, so timing was not checked. Open today: 09:00~17:00.",
+    en: "No start time given, so timing was not checked. Open today: 09:00–17:00.",
   },
   street: {
     ko: "경복궁은 거리·지역이라 운영시간 판정을 하지 않습니다.",
@@ -221,7 +221,7 @@ describe("빈 값이 있어도 문장이 깨지지 않는다", () => {
       "공식 정보로 확인됨: 오늘 09:00~17:00.",
     );
     expect(renderMessage("ok_confirmed", { hours: "09:00~17:00" }, "en")).toBe(
-      "Confirmed by official data: open 09:00~17:00 today.",
+      "Confirmed by official data: open 09:00–17:00 today.",
     );
     expect(
       renderMessage("cut_by_close", { close: "17:00", stay: 90 }, "ko"),
@@ -434,4 +434,36 @@ test("DISCLAIMER는 표 그대로", () => {
   expect(DISCLAIMER.en).toBe(
     "Based on official data; travel times are estimates. Check on-site notices before visiting.",
   );
+});
+
+describe("영어 문장 다듬기 (MCP 기본 언어가 en)", () => {
+  test("한글 장소 이름은 장소 목록의 영문 이름으로 바꾼다", () => {
+    expect(renderMessage("closed_weekday", { place: "창덕궁", weekday: "mon" }, "en")).toBe(
+      "Changdeokgung is closed on Mondays.",
+    );
+    expect(renderMessage("closed_weekday", { place: "2026 광화문 마켓", weekday: "mon" }, "en")).toBe(
+      "Gwanghwamun Market is closed on Mondays.",
+    );
+    expect(
+      renderMessage("fix_replace_place", { from: "창덕궁", to: "국립민속박물관", dist: 1.0 }, "en"),
+    ).toBe("Replace Changdeokgung with National Folk Museum (about 1 km away, open at that time).");
+  });
+
+  test("장소 목록에 없는 한글 이름은 그대로 둔다, 한국어 문장은 바꾸지 않는다", () => {
+    expect(renderMessage("not_linked", { place: "명동" }, "en")).toBe(
+      "'명동' was not found in official Seoul tourism data; please check before visiting.",
+    );
+    expect(renderMessage("closed_weekday", { place: "창덕궁", weekday: "mon" }, "ko")).toBe(
+      "창덕궁은 월요일 정기 휴무입니다.",
+    );
+  });
+
+  test("영어에서는 시각 범위의 ~를 –로", () => {
+    expect(
+      renderMessage("ok_event", { start: "2026-12-11", end: "2027-01-10", hours: "17:30~22:00" }, "en"),
+    ).toBe("Within the event period (2026-12-11–2027-01-10); open 17:30–22:00 today.");
+    expect(renderMessage("ok_confirmed", { hours: "09:00~17:00", last: "16:00" }, "ko")).toBe(
+      "공식 정보로 확인됨: 오늘 09:00~17:00, 입장 마감 16:00.",
+    );
+  });
 });
