@@ -1,53 +1,106 @@
 "use client";
 
 import { useEffect, useReducer, useRef } from "react";
+import type { FixState } from "@/components/FixCards";
 import InputPanel from "@/components/InputPanel";
 import Timeline from "@/components/Timeline";
-import { verify, type VerifyBody } from "@/lib/api";
-import type { VerifyResult } from "@/lib/types";
+import { buildFixBody, fix, verify, type VerifyBody } from "@/lib/api";
+import type { FixCandidate, Stop, VerifyResult } from "@/lib/types";
+import { fixedViewTitle, stopsFromResult } from "@/lib/ui";
 
 type State =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error"; message: string; last: VerifyBody }
-  | { status: "done"; result: VerifyResult };
+  | {
+      status: "done";
+      result: VerifyResult;
+      // 지금 검사한 일정(고치기에 보낼 stops). 예시면 보낸 stops, 글이면 결과에서 다시 만든 것.
+      stops: Stop[];
+      fix: FixState | null;
+      // [이 일정으로 보기]로 고른 후보. 있으면 결과 영역에 그 recheck를 보여 준다.
+      view: FixCandidate | null;
+    };
 
 type Action =
   | { type: "start" }
   | { type: "fail"; message: string; last: VerifyBody }
-  | { type: "done"; result: VerifyResult };
+  | { type: "done"; result: VerifyResult; stops: Stop[] }
+  | { type: "fix"; fix: FixState }
+  | { type: "view"; candidate: FixCandidate | null };
 
-function reducer(_state: State, action: Action): State {
+function reducer(state: State, action: Action): State {
   switch (action.type) {
     case "start":
       return { status: "loading" };
     case "fail":
       return { status: "error", message: action.message, last: action.last };
     case "done":
-      return { status: "done", result: action.result };
+      return {
+        status: "done",
+        result: action.result,
+        stops: action.stops,
+        fix: null,
+        view: null,
+      };
+    case "fix":
+      // 늦게 온 응답이 다른 검사 결과에 붙지 않게, 결과가 있을 때만 받는다.
+      return state.status === "done" ? { ...state, fix: action.fix } : state;
+    case "view":
+      return state.status === "done"
+        ? { ...state, view: action.candidate }
+        : state;
   }
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : "알 수 없는 오류가 났습니다.";
 }
 
 export default function Home() {
   const [state, dispatch] = useReducer(reducer, { status: "idle" });
   const resultRef = useRef<HTMLElement>(null);
 
-  // 결과가 나오면 결과 영역을 화면 위로 올려 4구간이 한 화면에 보이게 한다.
+  // 보여 주는 결과가 바뀌면(검사 완료, 고친 일정 보기, 원래 일정으로) 결과 영역을 화면 위로 올린다.
+  const shown =
+    state.status === "done"
+      ? (state.view?.recheck ?? state.result)
+      : state.status;
   useEffect(() => {
-    if (state.status === "done") {
+    if (typeof shown === "object") {
       resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-  }, [state]);
+  }, [shown]);
 
   async function run(body: VerifyBody) {
     dispatch({ type: "start" });
     try {
-      dispatch({ type: "done", result: await verify(body) });
+      const result = await verify(body);
+      dispatch({
+        type: "done",
+        result,
+        stops: body.stops ?? stopsFromResult(result),
+      });
+    } catch (e) {
+      dispatch({ type: "fail", message: errorText(e), last: body });
+    }
+  }
+
+  async function runFix(idx: number) {
+    if (state.status !== "done") return;
+    const body = buildFixBody({
+      stops: state.stops,
+      date: state.result.date,
+      segment_idx: idx,
+    });
+    dispatch({ type: "fix", fix: { idx, status: "loading" } });
+    try {
+      const { candidates } = await fix(body);
+      dispatch({ type: "fix", fix: { idx, status: "done", candidates } });
     } catch (e) {
       dispatch({
-        type: "fail",
-        message: e instanceof Error ? e.message : "알 수 없는 오류가 났습니다.",
-        last: body,
+        type: "fix",
+        fix: { idx, status: "error", message: errorText(e) },
       });
     }
   }
@@ -108,7 +161,36 @@ export default function Home() {
             </div>
           )}
 
-          {state.status === "done" && <Timeline result={state.result} />}
+          {state.status === "done" && state.view && (
+            <>
+              {/* 고친 일정: 서버가 이미 다시 검사한 recheck를 그대로 보여 준다(다시 호출하지 않는다). */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-600 bg-green-50 px-4 py-3">
+                <div className="flex flex-col gap-1">
+                  <p className="font-semibold">
+                    {fixedViewTitle(state.view.date)}
+                  </p>
+                  <p className="break-words text-zinc-700">{state.view.why}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: "view", candidate: null })}
+                  className="rounded-lg border border-zinc-500 bg-white px-4 py-2 font-semibold hover:bg-zinc-100"
+                >
+                  원래 일정으로
+                </button>
+              </div>
+              <Timeline result={state.view.recheck} />
+            </>
+          )}
+
+          {state.status === "done" && !state.view && (
+            <Timeline
+              result={state.result}
+              onFix={runFix}
+              fix={state.fix}
+              onView={(candidate) => dispatch({ type: "view", candidate })}
+            />
+          )}
         </section>
       </main>
     </div>

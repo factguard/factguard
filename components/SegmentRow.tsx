@@ -16,9 +16,17 @@ import {
 export default function SegmentRow({
   segment,
   baseDate,
+  onFix,
+  fixBusy = false,
+  children,
 }: {
   segment: Segment;
   baseDate?: string;
+  /** fix_hint가 true인 구간에만 [고치기] 버튼을 그린다(P6). 없으면 버튼도 없다. */
+  onFix?: () => void;
+  fixBusy?: boolean;
+  /** 이 구간의 고치기 후보 목록 */
+  children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -52,6 +60,19 @@ export default function SegmentRow({
         <span className="block break-words">{segment.message}</span>
       </button>
       {open && <EvidencePanel segment={segment} id={panelId} />}
+      {segment.fix_hint && onFix && (
+        <div className="mt-3 flex flex-col gap-3">
+          <button
+            type="button"
+            onClick={onFix}
+            disabled={fixBusy}
+            className="w-fit rounded-lg border border-red-600 bg-white px-4 py-2 font-semibold text-red-800 hover:bg-red-100 disabled:opacity-50"
+          >
+            고치기
+          </button>
+          {children}
+        </div>
+      )}
     </li>
   );
 }

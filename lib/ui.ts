@@ -1,5 +1,12 @@
 // 판정 → 화면 표시 변환표. 판정을 계산하지 않고, 받은 값을 글자·색으로만 바꾼다.
-import type { Segment, TimeVerdict, VerifyResult, Weekday } from "@/lib/types";
+import type {
+  FixCandidate,
+  Segment,
+  Stop,
+  TimeVerdict,
+  VerifyResult,
+  Weekday,
+} from "@/lib/types";
 
 export type VerdictUi = {
   label: string;
@@ -153,4 +160,26 @@ export function evidenceItems(seg: Segment): EvidenceItem[] {
     seg.visit_start ? { label: "관람 시작", value: seg.visit_start } : null,
   ];
   return items.filter((i): i is EvidenceItem => i !== null);
+}
+
+// ---------- P6 고치기 목록 ----------
+
+export const STRATEGY_KO: Record<FixCandidate["strategy"], string> = {
+  swap_day: "요일 바꾸기",
+  replace_place: "장소 바꾸기",
+};
+
+export const NO_FIX_TEXT = "공식 데이터로 확인된 대안을 찾지 못했습니다.";
+
+export function fixedViewTitle(date: string): string {
+  return `고친 일정 · 날짜 ${date}`;
+}
+
+/** 글로 검사한 결과에서 고치기에 보낼 stops를 다시 만든다. 머무름은 사용자가 준 것(given)만 넣는다. */
+export function stopsFromResult(result: VerifyResult): Stop[] {
+  return result.segments.map((s) => ({
+    place: s.place.query,
+    ...(s.planned_start ? { start: s.planned_start } : {}),
+    ...(s.stay_src === "given" ? { stay_min: s.stay_min } : {}),
+  }));
 }
