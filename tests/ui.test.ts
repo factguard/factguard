@@ -442,3 +442,107 @@ describe("L2 식당·카페(S4)와 인허가 근거", () => {
     );
   });
 });
+
+describe("M4 화면 날짜별 묶기", () => {
+  // 가짜 응답 4구간을 3일에 흩어 놓는다(장소 순서는 1/13 → 1/12 → 1/13 → 1/14).
+  const multi: VerifyResult = {
+    ...result,
+    date: "2027-01-12",
+    weekday: "tue",
+    segments: [
+      { ...cdg, date: "2027-01-13", weekday: "wed" },
+      { ...insadong, date: "2027-01-12", weekday: "tue" },
+      { ...gbg, date: "2027-01-13", weekday: "wed" },
+      { ...market, date: "2027-01-14", weekday: "thu" },
+    ],
+  };
+
+  test("dayHeader: 한국어 '1월 13일 (수)', 영어 'Wed, Jan 13'", async () => {
+    const { dayHeader } = await import("@/lib/ui");
+    expect(dayHeader("2027-01-13")).toBe("1월 13일 (수)");
+    expect(dayHeader("2027-01-13", "en")).toBe("Wed, Jan 13");
+    expect(dayHeader("2026-12-14")).toBe("12월 14일 (월)");
+  });
+
+  test("groupByDate: 날짜순으로 묶고, 묶음 안은 원래 순서, 그날의 4가지 개수", async () => {
+    const { groupByDate } = await import("@/lib/ui");
+    const groups = groupByDate(multi);
+    expect(groups.map((g) => g.date)).toEqual([
+      "2027-01-12",
+      "2027-01-13",
+      "2027-01-14",
+    ]);
+    expect(groups[1].segments.map((s) => s.idx)).toEqual([cdg.idx, gbg.idx]);
+    expect(groups[1].summary).toEqual({
+      ok: 0,
+      tight: 1,
+      conflict: 1,
+      unknown: 0,
+    });
+    expect(groups[0].summary).toEqual({
+      ok: 0,
+      tight: 0,
+      conflict: 0,
+      unknown: 1,
+    });
+  });
+
+  test("날짜가 하나뿐이면 묶음 1개(화면은 지금과 같게 머리글 없이)", async () => {
+    const { groupByDate } = await import("@/lib/ui");
+    expect(groupByDate(result)).toHaveLength(1);
+  });
+
+  test("묶음 안의 시각은 날짜 없이 시각만", async () => {
+    const seg = multi.segments[0];
+    expect(segmentTime(seg, multi.date)).toBe("1/13 10:00");
+    expect(segmentTime(seg, seg.date)).toBe("10:00");
+  });
+
+  test("맨 위 날짜 줄: 하루면 지금처럼, 여러 날이면 범위와 'N일 일정'", async () => {
+    const { summaryDateText } = await import("@/lib/ui");
+    expect(summaryDateText(result)).toBe("2026-12-14 (월요일)");
+    expect(summaryDateText(multi)).toBe("2027-01-12~01-14 · 3일 일정");
+    const yearEnd = {
+      ...multi,
+      date: "2026-12-31",
+      segments: [
+        { ...cdg, date: "2026-12-31" },
+        { ...gbg, date: "2027-01-01" },
+      ],
+    };
+    expect(summaryDateText(yearEnd)).toBe("2026-12-31~2027-01-01 · 2일 일정");
+  });
+
+  test("안내 문구: 날짜 칸 무시, 긴 일정 대기", async () => {
+    const { DATE_IGNORED_HINT, LONG_WAIT_TEXT } = await import("@/lib/ui");
+    expect(DATE_IGNORED_HINT).toBe("글에 날짜가 있으면 날짜 칸은 무시됩니다");
+    expect(LONG_WAIT_TEXT).toBe("긴 일정은 10~20초 걸릴 수 있어요");
+  });
+
+  test("isLongText: 글로 보내는 긴 일정만(장소 목록·짧은 글은 아님)", async () => {
+    const { isLongText } = await import("@/lib/ui");
+    const long = "09:30 | 경복궁 도착 및 한복 대여\n".repeat(30);
+    expect(isLongText({ text: long, date: "2026-12-14" })).toBe(true);
+    expect(isLongText({ text: "10:00 경복궁", date: "2026-12-14" })).toBe(
+      false,
+    );
+    expect(
+      isLongText({
+        text: long,
+        stops: [{ place: "경복궁" }],
+        date: "2026-12-14",
+      }),
+    ).toBe(false);
+  });
+
+  test("여러 날 결과로 다시 검사할 때 stops에 날짜를 남긴다(하루 결과는 지금과 같게)", async () => {
+    const { stopsFromResult } = await import("@/lib/ui");
+    expect(stopsFromResult(multi).map((s) => s.date)).toEqual([
+      "2027-01-13",
+      "2027-01-12",
+      "2027-01-13",
+      "2027-01-14",
+    ]);
+    expect(stopsFromResult(result).every((s) => !("date" in s))).toBe(true);
+  });
+});

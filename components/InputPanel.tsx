@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Stop } from "@/lib/types";
 import { buildVerifyBody, type VerifyBody } from "@/lib/api";
 import { LIMITS } from "@/lib/engine/config";
+import { DATE_IGNORED_HINT } from "@/lib/ui";
 import { INJECTION_SAMPLE, SAMPLES, stopsToText } from "@/lib/samples";
 
 const DEFAULT_DATE = "2026-12-14";
@@ -106,7 +107,11 @@ export default function InputPanel({ busy, onSubmit }: Props) {
             onChange={(e) => setDate(e.target.value)}
             className="rounded-lg border border-zinc-400 px-3 py-2"
             required
+            aria-describedby="date-hint"
           />
+          <span id="date-hint" className="text-base text-zinc-600">
+            {DATE_IGNORED_HINT}
+          </span>
         </label>
         <button
           type="submit"
