@@ -1,0 +1,236 @@
+const BASE_URL = (process.argv[2] ?? "http://localhost:3000").replace(/\/+$/, "");
+const SLOW_MS = 3000;
+
+const CASES = [
+  {
+    id: "S1",
+    date: "2026-12-14",
+    stops: [
+      { place: "창덕궁", start: "10:00", stay_min: 120 },
+      { place: "인사동", start: "12:30" },
+      { place: "경복궁", start: "15:40", stay_min: 90 },
+      { place: "광화문 마켓", start: "19:00" },
+    ],
+    expected: ["conflict", "unknown", "tight", "ok"],
+  },
+  {
+    id: "S2",
+    date: "2026-12-15",
+    stops: [
+      { place: "경복궁", start: "09:30", stay_min: 120 },
+      { place: "국립민속박물관", stay_min: 60 },
+      { place: "북촌한옥마을" },
+    ],
+    expected: ["conflict", "ok", "ok"],
+  },
+  {
+    id: "S3",
+    date: "2026-12-17",
+    stops: [
+      { place: "명동", start: "19:30" },
+      { place: "N서울타워", start: "22:10", stay_min: 60 },
+    ],
+    expected: ["unknown", "conflict"],
+  },
+];
+
+function arrEqual(a, b) {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+function signature(segments) {
+  return JSON.stringify(
+    segments.map((s) => ({
+      verdict: s.time?.verdict ?? null,
+      reason: s.time?.reason ?? null,
+      arrive_est: s.arrive_est ?? null,
+    })),
+  );
+}
+
+async function timedFetch(url, init) {
+  const start = performance.now();
+  const res = await fetch(url, init);
+  const text = await res.text();
+  const ms = Math.round(performance.now() - start);
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // non-JSON body
+  }
+  return { res, text, json, ms };
+}
+
+async function postVerify(sample) {
+  return timedFetch(`${BASE_URL}/api/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ date: sample.date, stops: sample.stops }),
+  });
+}
+
+async function callMcpVerify(sample) {
+  return timedFetch(`${BASE_URL}/api/mcp`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "verify_itinerary",
+        arguments: { date: sample.date, stops: sample.stops },
+      },
+    }),
+  });
+}
+
+function parseMcpBody(text, contentType) {
+  if (contentType?.includes("text/event-stream")) {
+    const dataLines = text.split(/\r?\n/).filter((l) => l.startsWith("data:"));
+    const last = dataLines[dataLines.length - 1];
+    return last ? JSON.parse(last.slice(5).trim()) : null;
+  }
+  return JSON.parse(text);
+}
+
+async function main() {
+  const rows = [];
+  let failed = false;
+
+  const record = (name, ok, ms, detail) => {
+    const warn = ms > SLOW_MS ? `WARN >${SLOW_MS}ms` : "";
+    if (!ok) failed = true;
+    rows.push({
+      check: name,
+      status: ok ? "PASS" : "FAIL",
+      ms,
+      warn,
+      detail,
+    });
+  };
+
+  // ① POST /api/verify S1, S2, S3
+  let s1Verdicts = null;
+  for (const c of CASES) {
+    try {
+      const { res, json, ms } = await postVerify(c);
+      const actual = Array.isArray(json?.segments)
+        ? json.segments.map((s) => s.time?.verdict)
+        : [];
+      const ok = res.ok && arrEqual(actual, c.expected);
+      if (c.id === "S1") s1Verdicts = actual;
+      record(
+        `verify ${c.id}`,
+        ok,
+        ms,
+        ok
+          ? `[${actual.join(", ")}]`
+          : `HTTP ${res.status} got=[${actual.join(", ")}] expected=[${c.expected.join(", ")}]`,
+      );
+    } catch (err) {
+      record(`verify ${c.id}`, false, 0, err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  // ② MCP tools/call verify_itinerary (S1)
+  try {
+    const s1 = CASES[0];
+    const { res, text, ms } = await callMcpVerify(s1);
+    const rpc = parseMcpBody(text, res.headers.get("content-type"));
+    const contentText = rpc?.result?.content?.[0]?.text;
+    const inner = contentText ? JSON.parse(contentText) : null;
+    const mcpVerdicts = Array.isArray(inner?.segments)
+      ? inner.segments.map((s) => s.time?.verdict)
+      : [];
+    const expected = s1Verdicts ?? s1.expected;
+    const ok = res.ok && !rpc?.result?.isError && arrEqual(mcpVerdicts, expected);
+    record(
+      "mcp verify S1",
+      ok,
+      ms,
+      ok
+        ? `[${mcpVerdicts.join(", ")}] === verify S1`
+        : `HTTP ${res.status} got=[${mcpVerdicts.join(", ")}] expected=[${expected.join(", ")}]`,
+    );
+  } catch (err) {
+    record("mcp verify S1", false, 0, err instanceof Error ? err.message : String(err));
+  }
+
+  // ③ S1 3회 반복 결정성 확인 (verdict, reason, arrive_est)
+  try {
+    const s1 = CASES[0];
+    const sigs = [];
+    const times = [];
+    let allHttpOk = true;
+    for (let i = 1; i <= 3; i++) {
+      const { res, json, ms } = await postVerify(s1);
+      times.push(ms);
+      if (!res.ok || !Array.isArray(json?.segments)) {
+        allHttpOk = false;
+        sigs.push(`ERR_${res.status}`);
+      } else {
+        sigs.push(signature(json.segments));
+      }
+      record(`repeat S1 #${i}`, res.ok, ms, `HTTP ${res.status}`);
+    }
+    const deterministic = allHttpOk && sigs[0] === sigs[1] && sigs[1] === sigs[2];
+    const maxMs = Math.max(...times);
+    record(
+      "repeat S1 ===",
+      deterministic,
+      maxMs,
+      deterministic ? "3/3 identical (verdict·reason·arrive_est)" : "mismatch across 3 runs",
+    );
+  } catch (err) {
+    record("repeat S1 ===", false, 0, err instanceof Error ? err.message : String(err));
+  }
+
+  // ④ GET /api/is-open?place=창덕궁&date=2026-12-14 → open false
+  try {
+    const url = `${BASE_URL}/api/is-open?place=${encodeURIComponent("창덕궁")}&date=2026-12-14`;
+    const { res, json, ms } = await timedFetch(url, { method: "GET" });
+    const ok = res.ok && json?.open === false;
+    record(
+      "is-open 창덕궁",
+      ok,
+      ms,
+      ok ? `open=false (${json.reason})` : `HTTP ${res.status} open=${String(json?.open)}`,
+    );
+  } catch (err) {
+    record("is-open 창덕궁", false, 0, err instanceof Error ? err.message : String(err));
+  }
+
+  // ⑤ 표 출력
+  console.log(`\nSmoke target: ${BASE_URL}`);
+  const col = (s, w) => String(s).padEnd(w);
+  console.log(
+    `${col("Check", 18)} | ${col("Status", 6)} | ${col("Time(ms)", 8)} | ${col("Warn", 12)} | Detail`,
+  );
+  console.log("-".repeat(90));
+  for (const r of rows) {
+    console.log(
+      `${col(r.check, 18)} | ${col(r.status, 6)} | ${col(r.ms, 8)} | ${col(r.warn, 12)} | ${r.detail}`,
+    );
+  }
+
+  const slowRows = rows.filter((r) => r.warn);
+  if (slowRows.length > 0) {
+    console.warn(`\n[WARN] ${slowRows.length} call(s) exceeded ${SLOW_MS}ms.`);
+  }
+
+  if (failed) {
+    console.error("\nSmoke test FAILED.");
+    process.exit(1);
+  }
+  console.log("\nSmoke test PASSED.");
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

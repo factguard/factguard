@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadAnswers, loadExceptions, loadHolidays } from "@/lib/data";
-import { weekdayOf } from "@/lib/engine/checkOpen";
+import { checkOpen, weekdayOf } from "@/lib/engine/checkOpen";
 import { LIMITS } from "@/lib/engine/config";
 import { verifyDay, type VerifyDayInput } from "@/lib/engine/verifyDay";
 import { linkPlace } from "@/lib/link";
@@ -14,11 +14,13 @@ import type {
   ApiError,
   DayItem,
   EngineSegment,
+  IsOpenResult,
   Lang,
   OfficialPlace,
   Prefs,
   ReasonCode,
   Segment,
+  Source,
   Stop,
   TravelFn,
   VerifyResult,
@@ -53,6 +55,13 @@ export type VerifyRequest = {
   prefs?: Prefs;
   lang?: Lang;
   client: "web" | "mcp";
+};
+
+export type IsOpenRequest = {
+  place: string;
+  date: string;
+  time?: string;
+  lang?: Lang;
 };
 
 export type { VerifyDayInput };
@@ -358,4 +367,93 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   logVerdictsFn(result, req.client);
 
   return result;
+}
+
+export async function isOpenByName(
+  req: IsOpenRequest,
+  deps: VerifyDeps = {},
+): Promise<IsOpenResult> {
+  if (!req || typeof req.place !== "string" || req.place.trim().length === 0) {
+    throw new ServiceError("BAD_INPUT", "장소 이름(place)을 입력해 주세요.");
+  }
+  if (req.place.length > LIMITS.MAX_PLACE_LEN) {
+    throw new ServiceError(
+      "TOO_LONG",
+      `장소 이름은 최대 ${LIMITS.MAX_PLACE_LEN}자까지 입력할 수 있습니다.`,
+    );
+  }
+  if (typeof req.date !== "string" || !isValidIsoDate(req.date)) {
+    throw new ServiceError("BAD_INPUT", "날짜(date)는 YYYY-MM-DD 형식이어야 합니다.");
+  }
+  if (req.time !== undefined && !HHMM_RE.test(req.time)) {
+    throw new ServiceError("BAD_INPUT", `시각 형식이 올바르지 않습니다(${req.time}). HH:MM 형식을 사용해 주세요.`);
+  }
+  if (req.lang !== undefined && req.lang !== "ko" && req.lang !== "en") {
+    throw new ServiceError("BAD_INPUT", "지원하지 않는 언어(lang)입니다.");
+  }
+
+  const lang: Lang = req.lang ?? "ko";
+  const linkPlaceFn = deps.linkPlace ?? linkPlace;
+  const getPlaceFn = deps.getPlace ?? getPlace;
+  const loadAnswersFn = deps.loadAnswers ?? loadAnswers;
+  const loadHolidaysFn = deps.loadHolidays ?? loadHolidays;
+  const loadExceptionsFn = deps.loadExceptions ?? loadExceptions;
+  const renderMessageFn = deps.renderMessage ?? p3RenderMessage;
+  const readSnapshotSavedAtFn = deps.readSnapshotSavedAt ?? defaultReadSnapshotSavedAt;
+
+  const linked = await linkPlaceFn(req.place);
+  let official: OfficialPlace | null = null;
+  if (linked.cid) {
+    try {
+      const fetched = await getPlaceFn(linked.cid);
+      official = fetched.place;
+    } catch {
+      official = null;
+    }
+  }
+  const answer = linked.cid
+    ? (loadAnswersFn().find((a) => a.cid === linked.cid) ?? null)
+    : null;
+
+  const checked = checkOpen({
+    answer,
+    official,
+    group: linked.group,
+    date: req.date,
+    arrive: req.time ?? null,
+    stay_min: 0,
+    holidays: loadHolidaysFn(),
+    exceptions: loadExceptionsFn(),
+  });
+
+  const open: boolean | null =
+    checked.verdict === "ok" || checked.verdict === "tight"
+      ? true
+      : checked.verdict === "conflict"
+        ? false
+        : null;
+
+  const message = renderMessageFn(checked.reason, checked.params, lang);
+  const cid = linked.cid ?? answer?.cid ?? official?.cid;
+  const url = answer?.source_url ?? official?.homepage;
+  const asOf =
+    official?.fetched_at?.slice(0, 10) ??
+    answer?.verified_at ??
+    readSnapshotSavedAtFn() ??
+    new Date().toISOString().slice(0, 10);
+
+  const source: Source = {
+    label: DEFAULT_SOURCE_LABEL + (answer?.verified_at ? ` · 정답표 확인 ${answer.verified_at}` : ""),
+    ...(cid ? { cid } : {}),
+    ...(url ? { url } : {}),
+    as_of: asOf,
+  };
+
+  return {
+    open,
+    reason: checked.reason,
+    message,
+    ...(checked.hours_today ? { hours_today: checked.hours_today } : {}),
+    source,
+  };
 }
