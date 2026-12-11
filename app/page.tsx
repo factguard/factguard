@@ -108,8 +108,11 @@ export default function Home() {
     });
     dispatch({ type: "fix", fix: { idx, status: "loading" } });
     try {
-      const { candidates } = await fix(body);
-      dispatch({ type: "fix", fix: { idx, status: "done", candidates } });
+      const { candidates, message } = await fix(body);
+      dispatch({
+        type: "fix",
+        fix: { idx, status: "done", candidates, ...(message ? { message } : {}) },
+      });
     } catch (e) {
       dispatch({
         type: "fix",

@@ -824,10 +824,13 @@ function buildFixWhy(
   return renderMessageFn("fix_replace_place", params, lang);
 }
 
+// message는 후보를 만들지 않은 이유(대상 구간이 충돌이 아님). 충돌이면 없다(지금 응답 그대로).
+export type SuggestFixResult = { candidates: FixCandidate[]; message?: string };
+
 export async function suggestFix(
   req: SuggestFixRequest,
   deps: VerifyDeps = {},
-): Promise<{ candidates: FixCandidate[] }> {
+): Promise<SuggestFixResult> {
   if (!req || typeof req.date !== "string" || !isValidIsoDate(req.date)) {
     throw new ServiceError("BAD_INPUT", "날짜(date)는 YYYY-MM-DD 형식이어야 합니다.");
   }
@@ -889,9 +892,30 @@ export async function suggestFix(
   const multiDay = otherDates.length > 0;
   const writeDates = multiDay || dayStops.some((s) => s.date !== undefined);
 
-  const linked = await Promise.all(dayStops.map((s) => linkWithRetry(linkPlaceFn, s.place)));
   const places = loadPlacesFn();
   const answers = loadAnswersFn();
+
+  const recheckDeps: VerifyDeps = {
+    ...deps,
+    linkPlace: linkPlaceFn,
+    getPlace: cachedGetPlace,
+    loadPlaces: loadPlacesFn,
+    loadAnswers: () => answers,
+    renderMessage: renderMessageFn,
+    logVerdicts: () => {},
+  };
+
+  // 대상 구간이 실제로 충돌일 때만 고친다. 그날 stops를 먼저 판정해 보고, 충돌이 아니면 후보를 만들지 않는다.
+  const current = await verify(
+    { stops: dayStops, date: dayDate, prefs: req.prefs, lang, client },
+    recheckDeps,
+  );
+  const target = current.segments.find((s) => s.idx === localIdx);
+  if (target?.time.verdict !== "conflict") {
+    return { candidates: [], message: renderMessageFn("fix_not_needed", {}, lang) };
+  }
+
+  const linked = await Promise.all(dayStops.map((s) => linkWithRetry(linkPlaceFn, s.place)));
 
   const plans = buildFixes({
     stops: dayStops,
@@ -904,16 +928,6 @@ export async function suggestFix(
   }).map((plan): FixPlan =>
     writeDates ? { ...plan, stops: plan.stops.map((s) => ({ ...s, date: plan.date })) } : plan,
   );
-
-  const recheckDeps: VerifyDeps = {
-    ...deps,
-    linkPlace: linkPlaceFn,
-    getPlace: cachedGetPlace,
-    loadPlaces: loadPlacesFn,
-    loadAnswers: () => answers,
-    renderMessage: renderMessageFn,
-    logVerdicts: () => {},
-  };
 
   const evaluated: { plan: FixPlan; recheck: VerifyResult; order: number }[] = [];
   for (let i = 0; i < plans.length; i++) {

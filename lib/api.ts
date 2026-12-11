@@ -24,7 +24,8 @@ export type FixBody = {
   prefs?: Prefs;
   lang?: Lang;
 };
-export type FixResponse = { candidates: FixCandidate[] };
+// message: 후보를 만들지 않은 이유(대상 구간이 충돌이 아님). 없을 수 있다.
+export type FixResponse = { candidates: FixCandidate[]; message?: string };
 
 // process.env.NEXT_PUBLIC_*는 이 모양 그대로 써야 빌드 때 값이 들어간다(변수로 꺼내면 안 됨).
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "1";

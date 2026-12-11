@@ -6,7 +6,7 @@ import { NO_FIX_TEXT, STRATEGY_KO, WEEKDAY_KO, summaryItems } from "@/lib/ui";
 export type FixState =
   | { idx: number; status: "loading" }
   | { idx: number; status: "error"; message: string }
-  | { idx: number; status: "done"; candidates: FixCandidate[] };
+  | { idx: number; status: "done"; candidates: FixCandidate[]; message?: string };
 
 export default function FixCards({
   state,
@@ -42,8 +42,13 @@ export default function FixCards({
     );
   }
 
+  // 후보가 없으면 서버가 준 이유(예: 충돌이 아니라 고칠 필요 없음)를, 없으면 기본 문구를 보여 준다.
   if (state.candidates.length === 0) {
-    return <p className="font-semibold text-zinc-700">{NO_FIX_TEXT}</p>;
+    return (
+      <p className="font-semibold text-zinc-700">
+        {state.message ?? NO_FIX_TEXT}
+      </p>
+    );
   }
 
   return (
