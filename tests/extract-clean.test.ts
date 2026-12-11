@@ -84,3 +84,60 @@ describe("extractStops — 받은 직후 이름 다듬기", () => {
     expect(r.warnings).toEqual([]);
   });
 });
+
+describe("cleanPlaceName — 동네 이름 첫 단어는 지우지 않는다", () => {
+  it.each(["여의도 한강공원", "용산 용리단길", "홍대 포차 거리", "성수동 팝업스토어", "광화문 교보문고", "인사동 쌈지길"])(
+    "%s → 그대로",
+    (name) => {
+      expect(cleanPlaceName(name)).toBe(name);
+    },
+  );
+});
+
+describe("extractStops — 누락 경고는 추출된 이름·quote에 그 단어가 있으면 내지 않는다", () => {
+  beforeEach(() => {
+    __test.reset();
+    __test.setRetryDelay(0);
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    vi.stubEnv("MODEL_PRIMARY", "primary-model");
+    vi.stubEnv("MODEL_FALLBACK", "fallback-model");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const reply = (stops: Raw[]) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ finish_reason: "stop", message: { role: "assistant", content: JSON.stringify({ stops }), refusal: null } }],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+  const TEXT = "17:30 | 인사동 쌈지길 & 조계사 이동 (도보 15분): 한국 전통 공예품 구경";
+
+  it("GPT가 '쌈지길'만 뽑아도 quote에 인사동이 있으면 인사동 누락 경고가 없다", async () => {
+    reply([{ place: "쌈지길", date: null, weekday: null, start: "17:30", stay_min: null, quote: "17:30 | 인사동 쌈지길 & 조계사 이동" }]);
+    const r = await extractStops(TEXT, { today: "2026-12-12" });
+    expect(r.stops.map((s) => s.place)).toEqual(["쌈지길"]);
+    expect(r.warnings.filter((w) => w.includes("추출되지 않았습니다"))).toEqual([]);
+  });
+
+  it("'인사동 쌈지길'로 뽑으면 이름 그대로, 경고 없음", async () => {
+    reply([{ place: "인사동 쌈지길", date: null, weekday: null, start: "17:30", stay_min: null, quote: "17:30 | 인사동 쌈지길 & 조계사 이동" }]);
+    const r = await extractStops(TEXT, { today: "2026-12-12" });
+    expect(r.stops.map((s) => s.place)).toEqual(["인사동 쌈지길"]);
+    expect(r.warnings.filter((w) => w.includes("추출되지 않았습니다"))).toEqual([]);
+  });
+
+  it("이름에도 quote에도 없으면 지금처럼 경고한다", async () => {
+    reply([{ place: "쌈지길", date: null, weekday: null, start: "17:30", stay_min: null, quote: "17:30 | 쌈지길" }]);
+    const r = await extractStops(TEXT, { today: "2026-12-12" });
+    expect(r.warnings).toContain("'인사동'이(가) 글에 있지만 추출되지 않았습니다");
+  });
+});

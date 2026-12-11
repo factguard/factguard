@@ -574,3 +574,80 @@ describe("M1c 연결: 못 찾으면 첫 단어를 빼고 한 번 더 찾는다",
     expect(r.source?.cid).toBe("T1");
   });
 });
+
+describe("M1c 보정: 첫 단어 빼기는 못 찾았을 때만, 이름은 원래대로", () => {
+  const OFFICIAL: Record<string, Linked> = {
+    // 전체 이름으로 서울관광 MCP 검색 연결
+    "여의도 한강공원": {
+      query: "여의도 한강공원",
+      cid: "KOP012993",
+      name_ko: "여의도한강공원",
+      match: "search",
+      category: "attraction",
+      lat: 37.5284,
+      lng: 126.9327,
+    },
+    // 전체 이름으로 별칭 연결
+    "용산 용리단길": {
+      query: "용산 용리단길",
+      key: "yongridangil",
+      cid: "Y1",
+      name_ko: "용리단길",
+      match: "alias",
+      group: "street",
+      lat: 37.5296,
+      lng: 126.9707,
+    },
+    // 첫 단어를 빼야 찾는 곳
+    쌈지길: { query: "쌈지길", cid: "S1", name_ko: "쌈지길", match: "alias", group: "landmark", lat: 37.5744, lng: 126.985 },
+    // 첫 단어를 빼면 엉뚱하게 잡히는 이름(전체 이름이 먼저 잡혀야 한다)
+    한강공원: { query: "한강공원", cid: "WRONG", name_ko: "다른한강공원", match: "search", category: "attraction" },
+  };
+  const calls: string[] = [];
+  const nameDeps = () =>
+    deps(null, {
+      linkPlace: async (q) => {
+        calls.push(q);
+        const hit = OFFICIAL[q];
+        return hit ? { ...hit, query: q } : { query: q, match: "none" };
+      },
+    });
+  const one = async (place: string) => {
+    calls.length = 0;
+    const r = await verify({ stops: [{ place, start: "15:00" }], date: DATE, client: "web" }, nameDeps());
+    return r.segments[0];
+  };
+
+  it("여의도 한강공원 → 전체 이름의 search 연결 유지(첫 단어를 빼지 않는다)", async () => {
+    const seg = await one("여의도 한강공원");
+    expect(calls).toEqual(["여의도 한강공원"]);
+    expect(seg.place).toMatchObject({ query: "여의도 한강공원", cid: "KOP012993", match: "search" });
+    expect(seg.time.reason).not.toBe("street");
+  });
+
+  it("용산 용리단길 → 전체 이름의 연결 유지", async () => {
+    const seg = await one("용산 용리단길");
+    expect(calls).toEqual(["용산 용리단길"]);
+    expect(seg.place).toMatchObject({ query: "용산 용리단길", cid: "Y1", match: "alias" });
+  });
+
+  it("홍대 포차 거리 → 보조로도 못 찾으면 이름은 원래 전체 이름", async () => {
+    const seg = await one("홍대 포차 거리");
+    expect(calls).toEqual(["홍대 포차 거리", "포차 거리"]);
+    expect(seg.place.query).toBe("홍대 포차 거리");
+    expect(seg.place.match).toBe("none");
+    expect(seg.place.name_ko).toBeUndefined();
+  });
+
+  it("인사동 쌈지길 → 쌈지길로 연결, query는 '인사동 쌈지길', name_ko만 공식 이름", async () => {
+    const seg = await one("인사동 쌈지길");
+    expect(calls).toEqual(["인사동 쌈지길", "쌈지길"]);
+    expect(seg.place).toMatchObject({ query: "인사동 쌈지길", cid: "S1", name_ko: "쌈지길", match: "alias" });
+  });
+
+  it("looksLikeArea는 원래 전체 이름으로 본다(성수동 팝업스토어는 지명이 아님 → not_linked)", async () => {
+    const seg = await one("성수동 팝업스토어");
+    expect(seg.place.query).toBe("성수동 팝업스토어");
+    expect(seg.time.reason).toBe("not_linked");
+  });
+});
