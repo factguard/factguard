@@ -141,7 +141,8 @@ function licenseSource(hit: LicenseHit, index: LicenseIndex): Source {
 //  - 정규화 이름이 2글자 이하(명동·홍대·강남·성수·북촌…)
 //  - 지명 끝말(…동·역·구·로·길·거리·시장·공원·마을·광장·산·천)
 //  - 끝말로 걸리지 않는 3글자 이상 동네 이름
-const AREA_SUFFIX = /(동|역|구|로|길|거리|시장|공원|마을|광장|산|천)$/;
+//  - L1b: 호수·로데오·타워·강·섬·궁·백화점·터미널도 지명으로 본다(석촌호수 → "석촌호수집"으로 가던 문제)
+const AREA_SUFFIX = /(동|역|구|로|길|거리|시장|공원|마을|광장|산|천|호수|로데오|타워|강|섬|궁|백화점|터미널)$/;
 const AREA_NAMES = new Set([
   "이태원",
   "압구정",
@@ -151,16 +152,36 @@ const AREA_NAMES = new Set([
   "광화문",
   "동대문",
   "남대문",
+  "더현대서울",
+  "명동",
+  "성수동",
+  "연남동",
+  "홍대",
+  "송리단길",
+  "용리단길",
 ]);
+// L1b: 업종 일반명. 정규화 이름이 이 말로 시작하면 인허가를 보지 않는다("코리안바베큐" 같은 이름의 가게가 여럿 있다).
+const GENERIC_NAMES = ["코리안바베큐", "찜질방", "노래방", "코인노래방", "포차", "브런치"];
 
 function looksLikeArea(query: string): boolean {
   const q = normalizeName(query);
   return q.length <= 2 || AREA_SUFFIX.test(q) || AREA_NAMES.has(q);
 }
 
-/** 인허가를 볼 구간: 공식 데이터에 없는 곳, 또는 서울관광 MCP의 식당 분류로 찾은 곳. 동네·지명은 뺀다. */
+function looksGeneric(query: string): boolean {
+  const q = normalizeName(query);
+  return GENERIC_NAMES.some((g) => q.startsWith(g));
+}
+
+/** 공식 데이터에 없는(match none) 지명은 거리·지역으로 판정한다(not_linked 대신 street 이유). */
+function asStreetIfArea(linked: Linked, query: string): Linked {
+  if (linked.match !== "none" || linked.group || !looksLikeArea(query)) return linked;
+  return { ...linked, group: "street" };
+}
+
+/** 인허가를 볼 구간: 공식 데이터에 없는 곳, 또는 서울관광 MCP의 식당 분류로 찾은 곳. 동네·지명·업종 일반명은 뺀다. */
 function licenseTarget(linked: Linked, query: string): boolean {
-  if (looksLikeArea(query)) return false;
+  if (looksLikeArea(query) || looksGeneric(query)) return false;
   return (
     linked.match === "none" ||
     (linked.match === "search" && linked.category === "restaurant")
@@ -374,7 +395,9 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   const readSnapshotSavedAtFn = deps.readSnapshotSavedAt ?? defaultReadSnapshotSavedAt;
 
   // 3) stop마다 linkPlace
-  const linkedList = await Promise.all(stops.map((s) => linkPlaceFn(s.place)));
+  const linkedList = (await Promise.all(stops.map((s) => linkPlaceFn(s.place)))).map((l, i) =>
+    asStreetIfArea(l, stops[i].place),
+  );
 
   // 4) cid가 있으면 getPlace + loadAnswers에서 answer 찾기
   const answersByCid = new Map<string, Answer>();
@@ -575,7 +598,7 @@ export async function isOpenByName(
   const renderMessageFn = deps.renderMessage ?? p3RenderMessage;
   const readSnapshotSavedAtFn = deps.readSnapshotSavedAt ?? defaultReadSnapshotSavedAt;
 
-  const linked = await linkPlaceFn(req.place);
+  const linked = asStreetIfArea(await linkPlaceFn(req.place), req.place);
   let official: OfficialPlace | null = null;
   if (linked.cid) {
     try {
