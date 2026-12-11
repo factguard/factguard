@@ -76,11 +76,12 @@ function ok(stops: Raw[]) {
   );
 }
 
+// M1b부터 날짜 머리글이 2개 이상이면 하루씩 따로 부른다. 그 덩어리에 원문(quote)이 있는 줄만 돌려준다.
 function stubFetch(stops: Raw[]) {
-  const fn = vi.fn(async (_url: string, _init?: RequestInit) => {
+  const fn = vi.fn(async (_url: string, init?: RequestInit) => {
     void _url;
-    void _init;
-    return ok(stops);
+    const content = String(JSON.parse(String(init?.body)).messages[1].content);
+    return ok(stops.filter((s) => content.includes(s.quote)));
   });
   vi.stubGlobal("fetch", fn);
   return fn;
