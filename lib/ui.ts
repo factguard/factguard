@@ -9,6 +9,7 @@ import type {
   VerifyResult,
   Weekday,
 } from "@/lib/types";
+import { BUFFER_MIN, LATE_CONFLICT_MIN } from "@/lib/engine/config";
 
 export type VerdictUi = {
   label: string;
@@ -268,3 +269,8 @@ export const MCP_TOOLS: { name: string; desc: string }[] = [
     desc: "충돌 구간의 대안 최대 2개(다시 검사까지 끝낸 것)",
   },
 ];
+
+// ---------- P8 시연 ----------
+
+/** 화면 하단 판정 기준 줄. 숫자는 공용 기준값(lib/engine/config.ts)에서 읽는다. */
+export const RULES_LINE = `여유 기준 ${BUFFER_MIN.normal}분 · 지각 기준 ${LATE_CONFLICT_MIN}분 · 이동시간은 추정`;
