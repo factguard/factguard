@@ -135,8 +135,6 @@ export function registerTools(server: McpServer): void {
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ place, date, time, lang }) => {
-      console.log(`[mcp] is_open place=${place} date=${date}${time ? ` time=${time}` : ""}`);
-
       try {
         const result = await isOpenByName({
           place,

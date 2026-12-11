@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { UpstreamError } from "@/lib/official/seoul";
 import { ServiceError, suggestFix } from "@/lib/service";
+import {
+  allow,
+  clientKeyFromRequest,
+  payloadTooLargeResponse,
+  rateLimitResponse,
+  readTextWithinLimit,
+} from "@/lib/store/rate";
 import type { ApiError } from "@/lib/types";
 
 const StopBodyZ = z.object({
@@ -30,9 +37,18 @@ function errorResponse(code: ApiError["error"]["code"], message: string, status:
 }
 
 export async function POST(req: Request): Promise<Response> {
+  if (!allow(clientKeyFromRequest(req))) {
+    return rateLimitResponse();
+  }
+
+  const bodyResult = await readTextWithinLimit(req);
+  if (!bodyResult.ok) {
+    return payloadTooLargeResponse();
+  }
+
   let raw: unknown;
   try {
-    raw = await req.json();
+    raw = JSON.parse(bodyResult.text);
   } catch {
     return errorResponse("BAD_INPUT", "올바른 JSON 형식이 아닙니다.", 400);
   }
