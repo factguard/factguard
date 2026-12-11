@@ -173,6 +173,19 @@ function looksGeneric(query: string): boolean {
   return GENERIC_NAMES.some((g) => q.startsWith(g));
 }
 
+/**
+ * M1c: 못 찾았고(match none) 이름이 두 단어 이상이면 첫 단어를 뺀 이름으로 한 번 더 찾는다
+ * ("잠실 롯데월드타워" → "롯데월드타워"). 찾으면 query는 원래 이름으로 둔다.
+ */
+async function linkWithRetry(linkFn: typeof linkPlace, query: string): Promise<Linked> {
+  const first = await linkFn(query);
+  if (first.match !== "none") return first;
+  const words = query.trim().split(/\s+/);
+  if (words.length < 2) return first;
+  const second = await linkFn(words.slice(1).join(" "));
+  return second.match === "none" ? first : { ...second, query };
+}
+
 /** 공식 데이터에 없는(match none) 지명은 거리·지역으로 판정한다(not_linked 대신 street 이유). */
 function asStreetIfArea(linked: Linked, query: string): Linked {
   if (linked.match !== "none" || linked.group || !looksLikeArea(query)) return linked;
@@ -395,7 +408,7 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   const readSnapshotSavedAtFn = deps.readSnapshotSavedAt ?? defaultReadSnapshotSavedAt;
 
   // 3) stop마다 linkPlace
-  const linkedList = (await Promise.all(stops.map((s) => linkPlaceFn(s.place)))).map((l, i) =>
+  const linkedList = (await Promise.all(stops.map((s) => linkWithRetry(linkPlaceFn, s.place)))).map((l, i) =>
     asStreetIfArea(l, stops[i].place),
   );
 
@@ -598,7 +611,7 @@ export async function isOpenByName(
   const renderMessageFn = deps.renderMessage ?? p3RenderMessage;
   const readSnapshotSavedAtFn = deps.readSnapshotSavedAt ?? defaultReadSnapshotSavedAt;
 
-  const linked = asStreetIfArea(await linkPlaceFn(req.place), req.place);
+  const linked = asStreetIfArea(await linkWithRetry(linkPlaceFn, req.place), req.place);
   let official: OfficialPlace | null = null;
   if (linked.cid) {
     try {
@@ -760,7 +773,7 @@ export async function suggestFix(
     return pending;
   };
 
-  const linked = await Promise.all(req.stops.map((s) => linkPlaceFn(s.place)));
+  const linked = await Promise.all(req.stops.map((s) => linkWithRetry(linkPlaceFn, s.place)));
   const places = loadPlacesFn();
   const answers = loadAnswersFn();
 

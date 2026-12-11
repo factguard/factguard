@@ -527,3 +527,50 @@ describe("L1b 지명·업종 일반명은 인허가로 보지 않는다", () => 
     expect(r.open).toBeNull();
   });
 });
+
+describe("M1c 연결: 못 찾으면 첫 단어를 빼고 한 번 더 찾는다", () => {
+  const TOWER: Linked = {
+    query: "롯데월드타워",
+    cid: "T1",
+    name_ko: "롯데월드타워",
+    match: "alias",
+    group: "landmark",
+    lat: 37.5126,
+    lng: 127.1026,
+  };
+  const calls: string[] = [];
+  const towerDeps = () =>
+    deps(null, {
+      linkPlace: async (q) => {
+        calls.push(q);
+        return q === "롯데월드타워" ? { ...TOWER, query: q } : { query: q, match: "none" };
+      },
+    });
+
+  it("잠실 롯데월드타워 → 롯데월드타워로 연결, query는 원래 이름", async () => {
+    calls.length = 0;
+    const r = await verify({ stops: [{ place: "잠실 롯데월드타워", start: "15:00" }], date: DATE, client: "web" }, towerDeps());
+    expect(calls).toEqual(["잠실 롯데월드타워", "롯데월드타워"]);
+    expect(r.segments[0].place).toMatchObject({ query: "잠실 롯데월드타워", cid: "T1", match: "alias" });
+  });
+
+  it("한 단어 이름은 다시 찾지 않는다", async () => {
+    calls.length = 0;
+    await verify({ stops: [{ place: "어딘가", start: "15:00" }], date: DATE, client: "web" }, towerDeps());
+    expect(calls).toEqual(["어딘가"]);
+  });
+
+  it("다시 찾아도 없으면 원래 결과(none)를 쓴다", async () => {
+    calls.length = 0;
+    const r = await verify({ stops: [{ place: "어느 가게", start: "15:00" }], date: DATE, client: "web" }, towerDeps());
+    expect(calls).toEqual(["어느 가게", "가게"]);
+    expect(r.segments[0].place).toMatchObject({ query: "어느 가게", match: "none" });
+  });
+
+  it("is_open도 같다", async () => {
+    calls.length = 0;
+    const r = await isOpenByName({ place: "잠실 롯데월드타워", date: DATE }, towerDeps());
+    expect(calls).toEqual(["잠실 롯데월드타워", "롯데월드타워"]);
+    expect(r.source?.cid).toBe("T1");
+  });
+});

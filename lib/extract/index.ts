@@ -8,6 +8,7 @@ import { LIMITS, TIMEOUT_MS } from "@/lib/engine/config";
 import { loadPlaces } from "@/lib/data";
 import { ServiceError } from "@/lib/service";
 import type { Stop } from "@/lib/types";
+import { cleanPlaceName } from "./clean";
 import { resolveDate } from "./date";
 import { dayLabel, splitByDay } from "./split";
 
@@ -200,7 +201,8 @@ function chunkStops(raw: RawStops, text: string, today: string, warnings: string
   const textN = norm(text);
   const stops: Stop[] = [];
   for (const r of raw) {
-    const place = r.place.trim();
+    // M1c: 받은 직후 이름을 다듬는다(끝의 활동어·앞의 큰 지역명). quote는 그대로 둔다.
+    const place = cleanPlaceName(r.place);
     if (place.length < 1 || place.length > LIMITS.MAX_PLACE_LEN) {
       warnings.push(`장소 이름 길이가 맞지 않는 항목을 뺐습니다`);
       continue;
