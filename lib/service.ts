@@ -63,7 +63,8 @@ export class ServiceError extends Error {
 export type VerifyRequest = {
   text?: string;
   stops?: Stop[];
-  date: string;
+  // M3: 모든 stop에 date가 있으면 생략할 수 있다.
+  date?: string;
   prefs?: Prefs;
   lang?: Lang;
   client: "web" | "mcp";
@@ -228,7 +229,7 @@ function defaultReadSnapshotSavedAt(): string | null {
   }
 }
 
-function validateStops(stops: Stop[], defaultDate: string): void {
+function validateStops(stops: Stop[], defaultDate: string | undefined): void {
   if (!Array.isArray(stops) || stops.length === 0) {
     throw new ServiceError("BAD_INPUT", "장소 목록(stops)은 최소 1개 이상이어야 합니다.");
   }
@@ -265,7 +266,7 @@ function validateStops(stops: Stop[], defaultDate: string): void {
         `체류 시간(stay_min)은 ${LIMITS.STAY_MIN}~${LIMITS.STAY_MAX} 사이의 정수여야 합니다.`,
       );
     }
-    const day = s.date ?? defaultDate;
+    const day = s.date ?? defaultDate ?? "";
     perDay.set(day, (perDay.get(day) ?? 0) + 1);
   }
   for (const count of perDay.values()) {
@@ -305,7 +306,7 @@ function computeDataAsOf(
 }
 
 export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise<VerifyResult> {
-  if (!req || typeof req.date !== "string" || !isValidIsoDate(req.date)) {
+  if (!req || (req.date !== undefined && (typeof req.date !== "string" || !isValidIsoDate(req.date)))) {
     throw new ServiceError("BAD_INPUT", "날짜(date)는 YYYY-MM-DD 형식이어야 합니다.");
   }
   if (req.lang !== undefined && req.lang !== "ko" && req.lang !== "en") {
@@ -354,6 +355,12 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
 
   // 2) 제한 및 형식 검사
   validateStops(stops, req.date);
+  // M3: date가 없으면 모든 장소에 날짜가 있어야 한다. 판정 기준일은 가장 이른 날짜.
+  if (req.date === undefined && stops.some((s) => !s.date)) {
+    throw new ServiceError("BAD_INPUT", "날짜(date)를 입력해 주세요. 장소마다 날짜가 있으면 생략할 수 있습니다.");
+  }
+  const stopDates = [...new Set(stops.map((s) => s.date).filter((d): d is string => !!d))].sort();
+  const baseDate = req.date ?? stopDates[0];
 
   const linkPlaceFn = deps.linkPlace ?? linkPlace;
   const getPlaceFn = deps.getPlace ?? getPlace;
@@ -430,15 +437,18 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   });
 
   // 5) 날짜별로 묶어 verifyDay 호출
+  // M3: 글의 날짜가 여럿이면 한 줄로 알린다(9일이면 9줄이 되지 않게). 하나면 화면 날짜와 다를 때만.
+  if (stopDates.length >= 2) {
+    const first = stopDates[0];
+    const last = stopDates[stopDates.length - 1];
+    const lastLabel = last.slice(0, 4) === first.slice(0, 4) ? last.slice(5) : last;
+    extractionWarnings.push(`글의 날짜 ${stopDates.length}개(${first}~${lastLabel})로 나눠 판정했습니다`);
+  } else if (stopDates.length === 1 && req.date !== undefined && stopDates[0] !== req.date) {
+    extractionWarnings.push(`글의 날짜(${stopDates[0]})로 판정했습니다`);
+  }
   const groups = new Map<string, { origIdx: number; item: DayItem }[]>();
-  const warnedDates = new Set<string>();
   for (let i = 0; i < items.length; i++) {
-    const stopDate = items[i].stop.date;
-    const itemDate = stopDate ?? req.date;
-    if (stopDate && stopDate !== req.date && !warnedDates.has(stopDate)) {
-      warnedDates.add(stopDate);
-      extractionWarnings.push(`글의 날짜(${stopDate})로 판정했습니다`);
-    }
+    const itemDate = items[i].stop.date ?? baseDate;
     const list = groups.get(itemDate);
     if (list) list.push({ origIdx: i, item: items[i] });
     else groups.set(itemDate, [{ origIdx: i, item: items[i] }]);
@@ -507,7 +517,8 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
     summary[seg.time.verdict]++;
   }
 
-  const firstDate = stops[0].date ?? req.date;
+  // M3: 가장 이른 판정 날짜(장소 순서와 무관)
+  const firstDate = [...groups.keys()].sort()[0];
   // 고치기 안내는 고칠 수 있는 충돌(fix_hint)만. 인허가 폐업(license_closed)은 대상이 아니다.
   const firstConflict = segments.find(
     (s) => s.time.verdict === "conflict" && s.fix_hint,
