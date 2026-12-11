@@ -1,5 +1,5 @@
 {
-  "saved_at": "2026-12-11T10:37:16.526Z",
+  "saved_at": "2026-12-11T11:19:04.712Z",
   "places": {
     "KOP000295": {
       "cid": "KOP000295",
@@ -53,6 +53,222 @@
         "start": "2026-12-11",
         "end": "2027-01-10",
         "confirmed": true
+      }
+    },
+    "KOP000297": {
+      "cid": "KOP000297",
+      "name_ko": "창경궁",
+      "hours_raw": "09:00 ~ 21:00 (입장마감 20:00)",
+      "closed_raw": "월요일",
+      "business_raw": "화요일~일요일",
+      "lat": 37.57762529910132,
+      "lng": 126.9938415437186,
+      "address": "서울 종로구 창경궁로 185 (와룡동, 창경궁)",
+      "homepage": "https://royal.khs.go.kr/ROYAL/contents/menuInfo-cgg.do?grpCode=cgg",
+      "source_updated_at": "2026-09-11",
+      "fetched_at": "2026-12-06T18:40:35.177Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP002046": {
+      "cid": "KOP002046",
+      "name_ko": "덕수궁",
+      "hours_raw": "09:00 ~ 20:00 (매표 및 입장시간)\r\n21:00 (퇴장시간)",
+      "closed_raw": "월요일",
+      "business_raw": "화요일~일요일",
+      "lat": 37.56578581241752,
+      "lng": 126.97508072543988,
+      "address": "서울 중구 세종대로 99",
+      "homepage": "https://royal.khs.go.kr/ROYAL/contents/menuInfo-dsg.do?grpCode=dsg",
+      "source_updated_at": "2026-09-14",
+      "fetched_at": "2026-12-06T18:41:30.658Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP001159": {
+      "cid": "KOP001159",
+      "name_ko": "경희궁",
+      "hours_raw": "09:00 - 18:00",
+      "closed_raw": "월요일, 1월 1일",
+      "business_raw": "화요일 ~ 일요일",
+      "lat": 37.572175511252766,
+      "lng": 126.96800100114343,
+      "address": "서울 종로구 새문안로 45 (경희궁)",
+      "homepage": "https://museum.seoul.go.kr/www/intro/annexIntro/annex_20/annex_20_01.jsp?sso=ok",
+      "source_updated_at": "2026-09-12",
+      "fetched_at": "2026-12-06T18:40:35.177Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP000507": {
+      "cid": "KOP000507",
+      "name_ko": "종묘",
+      "hours_raw": "월요일, 수요일~금요일: 시간제 관람 (정해진 시간에 입장해 해설사와 동행하며 단체로 관람하고 함께 퇴장하는 제도) \r\n한국어 해설 관람시간 9:20 / 10:20 / 11:20 / 12:20 / 13:20 / 14:20 / 15:20 / 16:20 / (3~9월) 16:40 *1시간 소요 \r\n영어 해설 관람시간 10:00 / 12:00 / 14:00 / 16:00\r\n일본어 해설 관람시간 09:40 / 11:40 / 13:40 / 15:40\r\n중국어 해설 관람시간 11:00 / 15:00\r\n\r\n토요일, 일요일, 공휴일, 매월 마지막 수요일 일반관람 가능\r\n2월 ~ 5월, 9월 ~ 10월 09:00~18:00 (입장마감 17:00)\r\n6월 ~ 8월 09:00~18:30 (입장마감17:30)\r\n11월 ~ 1월 09:30~17:30 (입장마감16:30)\r\n(※ 자세한 사항은 홈페이지를 참고해주세요.)",
+      "closed_raw": "화요일",
+      "business_raw": null,
+      "lat": 37.573382,
+      "lng": 126.99303,
+      "address": "서울 종로구 종로 157 (훈정동, 종묘공원)",
+      "homepage": "https://royal.khs.go.kr/ROYAL/contents/menuInfo-jms.do?grpCode=jms",
+      "source_updated_at": "2026-09-12",
+      "fetched_at": "2026-12-06T18:40:35.177Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP000433": {
+      "cid": "KOP000433",
+      "name_ko": "국립중앙박물관",
+      "hours_raw": "월, 화, 목, 금, 일요일 : 09:30 - 17:30 \r\n수, 토요일 : 09:30 - 21:00 \r\n옥외 전시장(정원)은 오전 7시부터 오후 10시까지 관람 가능",
+      "closed_raw": "1월1일, 설날, 추석 \r\n정기휴실일: 매년 3월, 6월, 9월, 12월 (첫째 월요일)\r\n상설전시관 및 특별전시실 1, 2 휴실\r\n야외전시장은 정상 개관",
+      "business_raw": "매일",
+      "lat": 37.523038034943326,
+      "lng": 126.98223494651572,
+      "address": "서울 용산구 서빙고로 137 (국립중앙박물관)",
+      "homepage": "http://www.museum.go.kr/site/main/home",
+      "source_updated_at": "2026-09-11",
+      "fetched_at": "2026-12-06T18:34:39.091Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP001644": {
+      "cid": "KOP001644",
+      "name_ko": "국립민속박물관",
+      "hours_raw": "3-10월 9:00 ~ 18:00 (17:00까지 입장)\r\n11-2월 9:00 ~ 17:00 (16:00 까지 입장)\r\n야간연장개관 3~10월 매주 수요일 09:00~20:00\r\n(11월~2월 야간연장 미운영)",
+      "closed_raw": "- 매년 1월1일 \r\n- 설, 추석 당일",
+      "business_raw": "월~일",
+      "lat": 37.57948320107131,
+      "lng": 126.97876185479451,
+      "address": "서울 종로구 삼청로 37 (세종로, 국립민속박물관)",
+      "homepage": "http://www.nfm.go.kr",
+      "source_updated_at": "2026-09-12",
+      "fetched_at": "2026-12-06T18:36:30.783Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP011658": {
+      "cid": "KOP011658",
+      "name_ko": "국립현대미술관 서울",
+      "hours_raw": "월, 화, 목, 금, 일요일 10:00-18:00\r\n수, 토요일 10:00-21:00",
+      "closed_raw": "1월1일, 설날, 추석",
+      "business_raw": "월요일~일요일",
+      "lat": 37.57862929003526,
+      "lng": 126.98008890019835,
+      "address": "서울 종로구 삼청로 30 (소격동)",
+      "homepage": "https://www.mmca.go.kr/",
+      "source_updated_at": "2026-11-24",
+      "fetched_at": "2026-12-06T18:35:32.905Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP002722": {
+      "cid": "KOP002722",
+      "name_ko": "서울역사박물관",
+      "hours_raw": "09:00~18:00 (입장마감 17:30)\r\n매주 금요일 21시까지 연장 운영\r\n화, 수, 금, 토, 일  9:00 ~ 21:00 (입장마감 : 20:30) 2026. 9. 15.(화) 부터 11. 30.(월) 까지 야간 개방 확대 운영\r\n* 자세한 사항은 홈페이지를 참고해 주세요.",
+      "closed_raw": "-월요일 \r\n-1월 1일",
+      "business_raw": "화요일~일요일",
+      "lat": 37.5705002796,
+      "lng": 126.9703743087,
+      "address": "서울 종로구 새문안로 55 (신문로2가, 서울역사박물관)",
+      "homepage": "https://museum.seoul.go.kr/",
+      "source_updated_at": "2026-09-16",
+      "fetched_at": "2026-12-06T18:36:30.783Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP000261": {
+      "cid": "KOP000261",
+      "name_ko": "북촌한옥마을",
+      "hours_raw": "10:00 ~ 17:00 (제한시간 17:00 ~ 익일 10:00, 제한시간 내 제한구역의 관광객 방문 금지)\r\n(한옥 마을은 관광지이기에 앞서 지역 주민들의 거주 공간 입니다.)",
+      "closed_raw": "연중무휴",
+      "business_raw": "매일",
+      "lat": 37.57906987420643,
+      "lng": 126.98642849263337,
+      "address": "서울 종로구 계동길 37",
+      "homepage": "https://hanok.seoul.go.kr/front/kor/town/town01.do",
+      "source_updated_at": "2026-09-11",
+      "fetched_at": "2026-12-06T18:34:39.091Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP000036": {
+      "cid": "KOP000036",
+      "name_ko": "남산서울타워",
+      "hours_raw": "평일 10:00-22:30,  주말 10:00~23:00\r\n* 마감시간 30분 전까지 입장 가능\r\n* 레스토랑 운영시간은 매장마다 상이하므로 홈페이지 참고",
+      "closed_raw": "연중무휴",
+      "business_raw": "매일",
+      "lat": 37.55112112997282,
+      "lng": 126.9878685172273,
+      "address": "서울 용산구 남산공원길 105 (용산동2가, YTN서울타워)",
+      "homepage": "https://www.nseoultower.co.kr/",
+      "source_updated_at": "2026-10-06",
+      "fetched_at": "2026-12-06T18:34:39.091Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP024679": {
+      "cid": "KOP024679",
+      "name_ko": "동대문디자인플라자 (DDP)",
+      "hours_raw": "10:00 ~ 20:00 (공간별 운영시간 상이, 홈페이지 참조)",
+      "closed_raw": "1월 1일 / 설날 / 추석 당일",
+      "business_raw": "매일",
+      "lat": 37.5668131264,
+      "lng": 127.0096257245,
+      "address": "서울 중구 을지로 281 (을지로7가, 디자인장터)",
+      "homepage": "https://ddp.or.kr/",
+      "source_updated_at": "2026-10-06",
+      "fetched_at": "2026-12-06T18:33:41.159Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
+      }
+    },
+    "KOP000286": {
+      "cid": "KOP000286",
+      "name_ko": "광장시장",
+      "hours_raw": "09:00 ~ 18:00\r\n09:00 ~ 23:00 (먹자골목)\r\n10:00 ~ 19:00 (구제상가)",
+      "closed_raw": "일요일 / 먹자골목 연중무휴",
+      "business_raw": "월요일 ~ 토요일",
+      "lat": 37.57005709848657,
+      "lng": 126.9989495461201,
+      "address": "서울 종로구 창경궁로 88",
+      "homepage": "http://www.kwangjangmarket.co.kr/",
+      "source_updated_at": "2026-11-20",
+      "fetched_at": "2026-12-06T19:18:22.870Z",
+      "schedule": {
+        "start": null,
+        "end": null,
+        "confirmed": false
       }
     }
   }
