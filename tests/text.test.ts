@@ -156,6 +156,10 @@ const EXPECTED: Record<MessageCode, { ko: string; en: string }> = {
   },
   // 공용 값(from 창덕궁, to 덕수궁)으로 채운 모양. 실제 날짜 값은 아래 "여러 날 고치기 문구"에서 본다.
   // "{to}로"는 받침이 있으면 틀리므로 {to}의 받침으로 으로/로를 고른다(날짜 "…일(수)"는 ㄹ받침이라 "로").
+  fix_not_needed: {
+    ko: "이 구간은 충돌이 아니라 고칠 필요가 없습니다.",
+    en: "This stop has no conflict, so there is nothing to fix.",
+  },
   fix_swap_day_multi: {
     ko: "그날 일정을 창덕궁에서 덕수궁으로 옮기면 충돌이 없습니다.",
     en: "Moving that day's plan from Changdeokgung to Deoksugung removes the conflict.",
@@ -175,8 +179,8 @@ const EXPECTED: Record<MessageCode, { ko: string; en: string }> = {
 const LANGS: Lang[] = ["ko", "en"];
 
 describe("renderMessage — 표 그대로", () => {
-  test("코드 목록이 ReasonCode 25개 + 고치기 4개", () => {
-    expect(MESSAGE_CODES).toHaveLength(29);
+  test("코드 목록이 ReasonCode 25개 + 고치기 5개", () => {
+    expect(MESSAGE_CODES).toHaveLength(30);
     expect([...MESSAGE_CODES].sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 

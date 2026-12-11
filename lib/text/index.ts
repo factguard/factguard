@@ -14,6 +14,7 @@ export type MessageCode =
   | ReasonCode
   | "fix_swap_day"
   | "fix_swap_day_multi"
+  | "fix_not_needed"
   | "fix_replace_place"
   | "next_fix";
 export type MessageParams = Record<string, string | number | null | undefined>;
@@ -197,6 +198,10 @@ const TEMPLATES: Record<MessageCode, Record<Lang, Template>> = {
       "Moving that day's plan from {from} to {to} removes the conflict.",
       "Moving that day's plan to another date removes the conflict.",
     ],
+  },
+  fix_not_needed: {
+    ko: "이 구간은 충돌이 아니라 고칠 필요가 없습니다.",
+    en: "This stop has no conflict, so there is nothing to fix.",
   },
   fix_replace_place: {
     // 표의 "{to}(…)로"는 받침이 있으면 틀리므로 {to}의 받침으로 으로/로를 고른다.
