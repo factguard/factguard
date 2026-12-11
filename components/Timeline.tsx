@@ -4,7 +4,7 @@ import StatusDot from "@/components/StatusDot";
 import SummaryBar from "@/components/SummaryBar";
 import Warnings, { SourceNote } from "@/components/Warnings";
 import type { FixCandidate, Segment, VerifyResult } from "@/lib/types";
-import { VERDICT_ORDER, dayHeader, groupByDate } from "@/lib/ui";
+import { dayHeader, groupByDate, summaryItems } from "@/lib/ui";
 
 // onFix를 넘기면 fix_hint 구간에 [고치기]가 생기고, fix 상태의 후보 카드가 그 구간 아래에 붙는다(P6).
 // M4: 날짜가 여럿이면 날짜별로 묶어 머리글과 그날의 개수를 단다. 하루면 지금처럼 머리글 없이.
@@ -51,15 +51,13 @@ export default function Timeline({
               <section key={g.date} className="flex flex-col gap-2">
                 <h3 className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-zinc-300 pb-2">
                   <span className="text-xl font-bold">{title}</span>
-                  {VERDICT_ORDER.map((v) => (
+                  {summaryItems(g.segments).map(({ kind, count }) => (
                     <span
-                      key={v}
+                      key={kind}
                       className="inline-flex items-center gap-1 text-base"
                     >
-                      <StatusDot verdict={v} />
-                      <span className="tabular-nums font-semibold">
-                        {g.summary[v]}
-                      </span>
+                      <StatusDot verdict={kind} />
+                      <span className="tabular-nums font-semibold">{count}</span>
                     </span>
                   ))}
                 </h3>
