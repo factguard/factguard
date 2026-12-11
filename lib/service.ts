@@ -160,13 +160,42 @@ const AREA_NAMES = new Set([
   "홍대",
   "송리단길",
   "용리단길",
+  // 영문 지역명(정규화: 소문자, 공백·하이픈 제거). "Myeong-dong" → myeongdong
+  "myeongdong",
+  "hongdae",
+  "hongik",
+  "seongsu",
+  "itaewon",
+  "gangnam",
+  "yeouido",
+  "cheonggyecheon",
+  "seochon",
+  "ikseondong",
+  "apgujeong",
+  "euljiro",
+  "haebangchon",
+  "gyeongnidan",
+  "gyeongnidangil",
+  "dongdaemun",
+  "namdaemun",
+  "gwanghwamun",
+  "mangwon",
+  "yeonnam",
+  "hannam",
+  "sinsa",
+  "jamsil",
+  "thehyundaiseoul",
+  "songridangil",
+  "yongridangil",
 ]);
+// 영문 이름 끝의 -dong(동)·-gil(길)·street. 한글이 없는 이름에만 쓴다.
+const EN_AREA_SUFFIX = /^[a-z0-9]+(dong|gil|street)$/;
 // L1b: 업종 일반명. 정규화 이름이 이 말로 시작하면 인허가를 보지 않는다("코리안바베큐" 같은 이름의 가게가 여럿 있다).
 const GENERIC_NAMES = ["코리안바베큐", "찜질방", "노래방", "코인노래방", "포차", "브런치"];
 
 function looksLikeArea(query: string): boolean {
   const q = normalizeName(query);
-  return q.length <= 2 || AREA_SUFFIX.test(q) || AREA_NAMES.has(q);
+  return q.length <= 2 || AREA_SUFFIX.test(q) || AREA_NAMES.has(q) || EN_AREA_SUFFIX.test(q);
 }
 
 function looksGeneric(query: string): boolean {
