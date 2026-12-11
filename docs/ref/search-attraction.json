@@ -1,0 +1,347 @@
+{
+  "results": [
+    {
+      "id": "KOPrxkd9g",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "GALLERY J. ONE",
+      "summary": "고요한 골목의 정취 속에서 한국 현대미술의 감각을 만날 수 있는 전시 공간",
+      "location": {
+        "address": "서울 종로구 팔판길 13 (팔판동)",
+        "lat": 37.5825613346848,
+        "lng": 126.980738496133
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP002082",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "가나아트센터",
+      "summary": "전시, 공연, 아카데미, 옥션이 열리는 장 미셸 빌모트가 설계한 복합문화공간.",
+      "location": {
+        "address": "서울 종로구 평창30길 28 (가나아트센타)",
+        "lat": 37.612213719,
+        "lng": 126.975178086
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP002247",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "갤러리 팩토리",
+      "summary": "전시공간 겸 아트숍,   퍼블릭 프로그램을 기획 및 실행",
+      "location": {
+        "address": "서울 종로구 새문안로 42 10층 1008호",
+        "lat": 37.5685772978957,
+        "lng": 126.970068090336
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP001694",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "갤러리 현대",
+      "summary": "1970년에 설립된 국내 최초의 현대미술 전문 화랑으로, 국내외 주요 작가들의 작품을 전시",
+      "location": {
+        "address": "서울 종로구 삼청로 14 (사간동, 현대갤러리)",
+        "lat": 37.5773065853,
+        "lng": 126.9798220852
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP000072",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "경복궁",
+      "summary": "조선시대의 중심 궁궐로, 한국 전통 건축의 아름다움과 역사적 가치를 간직한 서울의 대표적인 문화유산",
+      "location": {
+        "address": "서울 종로구 사직로 161 (세종로, 경복궁)",
+        "lat": 37.579617,
+        "lng": 126.977041
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOPldz98j",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "경복궁 돌담길",
+      "summary": "경복궁을 둘러싸고 있는 돌담길",
+      "location": {
+        "address": "서울 종로구 사직로 161 (세종로, 경복궁)",
+        "lat": 37.5759040910202,
+        "lng": 126.976842133821
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP5ffjaz",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "경복궁 물품보관소",
+      "summary": "경복궁 물품보관소",
+      "location": {
+        "address": "서울 종로구 사직로 161 (세종로, 경복궁)",
+        "lat": 37.5759040910202,
+        "lng": 126.976842133821
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOPfk9nxi",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "경복궁 집옥재",
+      "summary": "경복궁 건청궁 서쪽에 위치한 전각으로 고종의 서재",
+      "location": {
+        "address": "서울 종로구 사직로 161 (세종로, 경복궁)",
+        "lat": 37.5759040910202,
+        "lng": 126.976842133821
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOPddzb15",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "경복궁역 물품보관소",
+      "summary": "경복궁역 물품보관소",
+      "location": {
+        "address": "서울 종로구 사직로 지하 130 (적선동, 3호선 경복궁역)",
+        "lat": 37.5758613027702,
+        "lng": 126.973062710191
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP015109",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "고궁을 찾다",
+      "summary": "조선시대의 궁궐이 다섯 개 남아 방문객들에게 과거 궁중에서의 삶에 대해 짐작케 함.",
+      "location": {
+        "address": null,
+        "lat": 37.57590409118165,
+        "lng": 126.97684292625048
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP026676",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "공근혜갤러리",
+      "summary": "해외 유명 사진작가들을 국내에 처음 소개하며 한국 사진계에 큰 영향력을 끼친 화랑",
+      "location": {
+        "address": "서울 종로구 삼청로7길 38 (삼청동)",
+        "lat": 37.5840279736,
+        "lng": 126.9796753539
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP001899",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "광화문광장",
+      "summary": "경복궁의 정문인 광화문 앞 길의 좌우에 의정부를 포함해 육조 관아 거리",
+      "location": {
+        "address": "서울특별시 종로구 세종대로 172",
+        "lat": 37.57277435828381,
+        "lng": 126.97697184835522
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP029767",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "국궁전시관",
+      "summary": "국궁의 역사, 우리 활의 우수성과 특수성의 자료들이 전시",
+      "location": {
+        "address": "서울 종로구 사직로9길 15-32 (사직동)",
+        "lat": 37.577116,
+        "lng": 126.964815
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP020550",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "국립고궁박물관",
+      "summary": "500년 역사를 자랑하는 조선시대의 왕실 유물과 문화재 전시",
+      "location": {
+        "address": "서울 종로구 효자로 12 (세종로, 국립고궁박물관)",
+        "lat": 37.5765920702,
+        "lng": 126.974977089
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP001644",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "국립민속박물관",
+      "summary": "전통 및 근-현대 민속문화를 수집, 연구, 보존, 전시하는 박물관",
+      "location": {
+        "address": "서울 종로구 삼청로 37 (세종로, 국립민속박물관)",
+        "lat": 37.57948320107131,
+        "lng": 126.97876185479451
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP003241",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "국제갤러리",
+      "summary": "1982년 개관한 국내 화랑으로서 세계적으로 유명한 현대미술 작가의 작품 감상.",
+      "location": {
+        "address": "서울특별시 종로구 삼청로 54  (소격동)",
+        "lat": 37.58071,
+        "lng": 126.980447
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP027997",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "그날 그 한복",
+      "summary": "그날 그 한복은 50년이 넘은 전통 가옥을 활용한 한복 대여 및 한옥 스튜디오",
+      "location": {
+        "address": "서울 종로구 율곡로1길 36 (사간동)",
+        "lat": 37.57752296854918,
+        "lng": 126.9806869264855
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP003100",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "금호미술관",
+      "summary": "기성작가의 기획전을 비롯해 뛰어난 신인 작가의 기획전을 동시에 감상",
+      "location": {
+        "address": "서울 종로구 삼청로 18 (사간동, 금호미술관)",
+        "lat": 37.5774651757,
+        "lng": 126.9799126078
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP002066",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "김종영 미술관",
+      "summary": "한국현대조각의 선구자인 김종영을 기리며 젊은 작가들을 후원하기 위해 설립",
+      "location": {
+        "address": "서울특별시 종로구 평창32길 30  (평창동)",
+        "lat": 37.613095,
+        "lng": 126.977513
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    },
+    {
+      "id": "KOP010928",
+      "language": "ko",
+      "categoryGroup": "attraction",
+      "title": "대오서점",
+      "summary": "서울에서 가장 오래된 서점으로 알려진 대오서점은 경복궁역에서 약 5분 거리에 위치",
+      "location": {
+        "address": "서울특별시 종로구 자하문로7길 55  (누하동)",
+        "lat": 37.579728503092056,
+        "lng": 126.96930891740432
+      },
+      "schedule": {
+        "startDate": null,
+        "endDate": null,
+        "confirmed": false
+      }
+    }
+  ],
+  "status": "ok",
+  "message": "조회에 성공했습니다.",
+  "notice": "제공 정보는 동기화 시점(각 항목 fetchedAt) 기준 스냅샷입니다. 운영시간·연락처·요금·홈페이지 링크 등은 변동되거나 만료될 수 있어 방문 전 공식 채널 확인을 권장합니다."
+}
