@@ -1,0 +1,83 @@
+{
+  "results": {
+    "id": "KOP0rc1ic",
+    "baseId": "0rc1ic",
+    "language": "ko",
+    "categoryGroup": "festival",
+    "title": "2026 광화문 마켓",
+    "summary": "마켓 빌리지 조성을 통한 크리스마스 시즌 소품·먹거리 판매 부스, 글로벌 협업 부스, 몰입형 포토존·체험존 운영",
+    "location": {
+      "address": "서울 종로구 세종로 81-3",
+      "addressDetail": null,
+      "region": "서울 종로구 세종로 81-3 서울 종로구 세종로 81-3 광화문광장 및 세종로공원 일대 지하철 5호선 광화문역 9번출구, 181m",
+      "lat": 37.5721952500531,
+      "lng": 126.976009573881,
+      "subwayInfo": "지하철 5호선 광화문역 9번출구, 181m"
+    },
+    "schedule": {
+      "startDate": "2026-12-11",
+      "endDate": "2027-01-10",
+      "confirmed": true
+    },
+    "contact": {
+      "phone": "02-3788-8168",
+      "homepage": "https://www.stolantern.com/bbs/page.php?hid=m02_01"
+    },
+    "operating": {
+      "hours": "(일~목) 17:30 ~ 22:00, (금,토) 17:30 ~ 22:30",
+      "businessDays": null,
+      "closedDays": null,
+      "feeCode": "F",
+      "usageFee": null,
+      "importantInfo": null,
+      "parking": null
+    },
+    "images": [
+      "https://api.visitseoul.net/comm/getImage?srvcId=MEDIA&parentSn=83806&fileTy=MEDIA&fileNo=1&thumbTy=M",
+      "https://api.visitseoul.net/comm/getImage?srvcId=MEDIA&parentSn=83807&fileTy=MEDIA&fileNo=1&thumbTy=M",
+      "https://api.visitseoul.net/comm/getImage?srvcId=MEDIA&parentSn=83808&fileTy=MEDIA&fileNo=1&thumbTy=M",
+      "https://api.visitseoul.net/comm/getImage?srvcId=MEDIA&parentSn=83809&fileTy=MEDIA&fileNo=1&thumbTy=M",
+      "https://api.visitseoul.net/comm/getImage?srvcId=MEDIA&parentSn=83810&fileTy=MEDIA&fileNo=1&thumbTy=M",
+      "https://api.visitseoul.net/comm/getImage?srvcId=MEDIA&parentSn=83811&fileTy=MEDIA&fileNo=1&thumbTy=M"
+    ],
+    "langCids": {
+      "ko": "KOP0rc1ic",
+      "en": "ENP0rc1ic",
+      "ja": "JPP0rc1ic",
+      "zh-CN": "CNP0rc1ic",
+      "zh-TW": "TCP0rc1ic",
+      "ru": "RUP0rc1ic"
+    },
+    "dietary": null,
+    "halal": null,
+    "representativeMenu": null,
+    "tags": [
+      "광화문크리스마스마켓",
+      "마켓",
+      "크리스마스명소",
+      "광화문광장",
+      "광화문마켓",
+      "광화문",
+      "크리스마스마켓"
+    ],
+    "categoryPath": "축제/공연/행사",
+    "description": "서울의 겨울밤을 밝히는 「광화문 마켓」이 올해도 광화문광장을 찾아옵니다. 5회차를 맞이한 올해는 ‘시간이 멈춘 산타마을’을 주제로, 바쁜 일상 속 잠시 머물러 크리스마스의 설렘을 만끽할 수 있는 특별한 겨울 풍경을 선보입니다. 대형 트리와 마켓 빌리지를 중심으로 크리스마스 시즌 소품과 따뜻한 먹거리를 한자리에서 만나볼 수 있으며, 오감을 자극하는 몰입형 포토존과 다채로운 체험 프로그램도 곳곳에 마련됩니다. 크리스마스의 설렘이 머무는 곳, 올겨울 광화문 마켓에서 특별한 겨울밤을 만나보세요.",
+    "sourceUpdatedAt": "2026-11-30",
+    "disabledFacilities": [
+      "접근가능",
+      "장애인 안내(휠체어 대여 및 기타)"
+    ],
+    "cuisineKinds": [],
+    "restaurantTypes": [],
+    "priceRange": null,
+    "checkInTime": null,
+    "checkOutTime": null,
+    "roomTypes": null,
+    "amenities": null,
+    "shoppingFacilities": [],
+    "fetchedAt": "2026-12-06T18:00:01.707Z"
+  },
+  "status": "ok",
+  "message": "조회에 성공했습니다.",
+  "notice": "정보 기준일 2026-12-06(동기화 시점) · 운영시간·연락처·요금·홈페이지 링크 등은 변동되거나 만료될 수 있어 방문 전 공식 채널 확인을 권장합니다."
+}
