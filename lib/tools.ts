@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { extractStops } from "@/lib/extract";
 import { UpstreamError } from "@/lib/official/seoul";
 import { isOpenByName, ServiceError, suggestFix, verify } from "@/lib/service";
 
@@ -106,7 +107,7 @@ export function registerTools(server: McpServer): void {
           prefs,
           lang: lang ?? "en",
           client: "mcp",
-        });
+        }, { extractStops });
         return {
           content: [{ type: "text", text: JSON.stringify(result) }],
         };

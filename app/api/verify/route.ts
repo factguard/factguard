@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { extractStops } from "@/lib/extract";
 import { UpstreamError } from "@/lib/official/seoul";
 import { ServiceError, verify } from "@/lib/service";
 import type { ApiError } from "@/lib/types";
@@ -53,7 +54,7 @@ export async function POST(req: Request): Promise<Response> {
       prefs,
       lang,
       client: "web",
-    });
+    }, { extractStops });
     return Response.json(result, { status: 200 });
   } catch (err) {
     if (err instanceof ServiceError) {
