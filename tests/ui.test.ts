@@ -318,3 +318,60 @@ describe("P8 시연 다듬기", () => {
     );
   });
 });
+
+describe("X2 옵션 바", () => {
+  test("여유·걷기 선택지는 config 값으로 만든다", async () => {
+    const { BUFFER_OPTIONS, WALK_OPTIONS } = await import("@/lib/ui");
+    expect(
+      BUFFER_OPTIONS.map((o) => `${o.value}:${o.label} ${o.hint}`),
+    ).toEqual([
+      "tight:빠듯하게 0분",
+      "normal:보통 10분",
+      "relaxed:넉넉하게 20분",
+    ]);
+    expect(WALK_OPTIONS.map((o) => `${o.value}:${o.label} ${o.hint}`)).toEqual([
+      "more:많이 2km",
+      "normal:보통 1.2km",
+      "less:적게 0.6km",
+    ]);
+  });
+
+  test("기본값(보통·보통)이면 prefs를 보내지 않는다", async () => {
+    const { DEFAULT_PREFS, prefsBody } = await import("@/lib/ui");
+    expect(DEFAULT_PREFS).toEqual({ buffer: "normal", walking: "normal" });
+    expect(prefsBody(DEFAULT_PREFS)).toBeUndefined();
+    expect(prefsBody({ buffer: "relaxed", walking: "normal" })).toEqual({
+      buffer: "relaxed",
+      walking: "normal",
+    });
+  });
+
+  test("하단 기준 줄은 고른 값을 따른다(기본값이면 지금과 같다)", async () => {
+    const { RULES_LINE, rulesLine, DEFAULT_PREFS } = await import("@/lib/ui");
+    expect(rulesLine(DEFAULT_PREFS)).toBe(RULES_LINE);
+    expect(rulesLine({ buffer: "relaxed", walking: "normal" })).toBe(
+      "여유 기준 20분 · 지각 기준 15분 · 이동시간은 추정",
+    );
+    expect(rulesLine({ buffer: "tight", walking: "less" })).toBe(
+      "여유 기준 0분 · 지각 기준 15분 · 이동시간은 추정(걷기 0.6km까지)",
+    );
+  });
+
+  test("고치기 요청에도 고른 prefs가 실린다", async () => {
+    const { buildFixBody } = await import("@/lib/api");
+    const stops = [{ place: "창덕궁", start: "10:00" }];
+    expect(
+      buildFixBody({
+        stops,
+        date: "2026-12-14",
+        segment_idx: 0,
+        prefs: { buffer: "tight", walking: "more" },
+      }),
+    ).toEqual({
+      stops,
+      date: "2026-12-14",
+      segment_idx: 0,
+      prefs: { buffer: "tight", walking: "more" },
+    });
+  });
+});

@@ -3,13 +3,18 @@ import type {
   Exception,
   FixCandidate,
   PlaceEntry,
+  Prefs,
   Segment,
   Stop,
   TimeVerdict,
   VerifyResult,
   Weekday,
 } from "@/lib/types";
-import { BUFFER_MIN, LATE_CONFLICT_MIN } from "@/lib/engine/config";
+import {
+  BUFFER_MIN,
+  LATE_CONFLICT_MIN,
+  WALK_LIMIT_KM,
+} from "@/lib/engine/config";
 
 export type VerdictUi = {
   label: string;
@@ -274,3 +279,39 @@ export const MCP_TOOLS: { name: string; desc: string }[] = [
 
 /** 화면 하단 판정 기준 줄. 숫자는 공용 기준값(lib/engine/config.ts)에서 읽는다. */
 export const RULES_LINE = `여유 기준 ${BUFFER_MIN.normal}분 · 지각 기준 ${LATE_CONFLICT_MIN}분 · 이동시간은 추정`;
+
+// ---------- X2 옵션 바 ----------
+
+export type ChosenPrefs = Required<Prefs>;
+export const DEFAULT_PREFS: ChosenPrefs = {
+  buffer: "normal",
+  walking: "normal",
+};
+
+type Option<V> = { value: V; label: string; hint: string };
+
+/** 여유(구간 사이 남겨 둘 시간). 분은 lib/engine/config.ts의 BUFFER_MIN. */
+export const BUFFER_OPTIONS: Option<ChosenPrefs["buffer"]>[] = [
+  { value: "tight", label: "빠듯하게", hint: `${BUFFER_MIN.tight}분` },
+  { value: "normal", label: "보통", hint: `${BUFFER_MIN.normal}분` },
+  { value: "relaxed", label: "넉넉하게", hint: `${BUFFER_MIN.relaxed}분` },
+];
+
+/** 걷기(이 거리까지는 걸어서, 넘으면 대중교통으로 추정). km는 WALK_LIMIT_KM. */
+export const WALK_OPTIONS: Option<ChosenPrefs["walking"]>[] = [
+  { value: "more", label: "많이", hint: `${WALK_LIMIT_KM.more}km` },
+  { value: "normal", label: "보통", hint: `${WALK_LIMIT_KM.normal}km` },
+  { value: "less", label: "적게", hint: `${WALK_LIMIT_KM.less}km` },
+];
+
+/** 요청에 실을 prefs. 기본값(보통·보통)이면 보내지 않는다(서버 기본값과 같다). */
+export function prefsBody(p: ChosenPrefs): Prefs | undefined {
+  return p.buffer === "normal" && p.walking === "normal" ? undefined : { ...p };
+}
+
+/** 하단 기준 줄. 기본값이면 RULES_LINE과 같다. */
+export function rulesLine(p: ChosenPrefs): string {
+  const walk =
+    p.walking === "normal" ? "" : `(걷기 ${WALK_LIMIT_KM[p.walking]}km까지)`;
+  return `여유 기준 ${BUFFER_MIN[p.buffer]}분 · 지각 기준 ${LATE_CONFLICT_MIN}분 · 이동시간은 추정${walk}`;
+}

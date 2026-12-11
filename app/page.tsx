@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import type { FixState } from "@/components/FixCards";
 import InputPanel from "@/components/InputPanel";
+import OptionsBar from "@/components/OptionsBar";
 import Timeline from "@/components/Timeline";
 import { buildFixBody, fix, verify, type VerifyBody } from "@/lib/api";
 import type { FixCandidate, Stop, VerifyResult } from "@/lib/types";
-import { RULES_LINE, fixedViewTitle, stopsFromResult } from "@/lib/ui";
+import {
+  DEFAULT_PREFS,
+  fixedViewTitle,
+  prefsBody,
+  rulesLine,
+  stopsFromResult,
+  type ChosenPrefs,
+} from "@/lib/ui";
 
 type State =
   | { status: "idle" }
@@ -60,6 +68,9 @@ function errorText(e: unknown): string {
 export default function Home() {
   const [state, dispatch] = useReducer(reducer, { status: "idle" });
   const resultRef = useRef<HTMLElement>(null);
+  // X2 옵션 바: 고른 여유·걷기와, 다시 검사할 때 쓸 마지막 일정(같은 stops로 prefs만 바꾼다).
+  const [prefs, setPrefs] = useState<ChosenPrefs>(DEFAULT_PREFS);
+  const [ctx, setCtx] = useState<{ stops: Stop[]; date: string } | null>(null);
 
   // 보여 주는 결과가 바뀌면(검사 완료, 고친 일정 보기, 원래 일정으로) 결과 영역을 화면 위로 올린다.
   const shown =
@@ -76,11 +87,9 @@ export default function Home() {
     dispatch({ type: "start" });
     try {
       const result = await verify(body);
-      dispatch({
-        type: "done",
-        result,
-        stops: body.stops ?? stopsFromResult(result),
-      });
+      const stops = body.stops ?? stopsFromResult(result);
+      setCtx({ stops, date: result.date });
+      dispatch({ type: "done", result, stops });
     } catch (e) {
       dispatch({ type: "fail", message: errorText(e), last: body });
     }
@@ -92,6 +101,7 @@ export default function Home() {
       stops: state.stops,
       date: state.result.date,
       segment_idx: idx,
+      prefs: prefsBody(prefs),
     });
     dispatch({ type: "fix", fix: { idx, status: "loading" } });
     try {
@@ -105,6 +115,11 @@ export default function Home() {
     }
   }
 
+  function changePrefs(next: ChosenPrefs) {
+    setPrefs(next);
+    if (ctx) run({ stops: ctx.stops, date: ctx.date, prefs: prefsBody(next) });
+  }
+
   return (
     // 다크 모드에서도 글자가 보이도록 화면 배경을 직접 정한다.
     <div className="flex-1 bg-zinc-50 text-zinc-900">
@@ -116,13 +131,25 @@ export default function Home() {
           </p>
         </header>
 
-        <InputPanel busy={state.status === "loading"} onSubmit={run} />
+        <InputPanel
+          busy={state.status === "loading"}
+          onSubmit={(body) => run({ ...body, prefs: prefsBody(prefs) })}
+        />
 
         <section
           ref={resultRef}
           aria-live="polite"
           className="flex scroll-mt-4 flex-col gap-3"
         >
+          {/* 고친 일정을 보는 중에는 숨긴다(그 결과는 고칠 때의 기준으로 이미 다시 검사됨) */}
+          {ctx && !(state.status === "done" && state.view) && (
+            <OptionsBar
+              value={prefs}
+              disabled={state.status === "loading"}
+              onChange={changePrefs}
+            />
+          )}
+
           {state.status === "idle" && (
             <p className="text-zinc-600">
               예시를 고르거나 일정을 붙여 넣고 [검사]를 누르세요.
@@ -195,7 +222,7 @@ export default function Home() {
 
         {/* 판정 기준(시연 중 질문에 바로 답하도록 항상 보인다) */}
         <footer className="border-t border-zinc-200 pt-4 text-base text-zinc-600">
-          {RULES_LINE}
+          {rulesLine(prefs)}
         </footer>
       </main>
     </div>
