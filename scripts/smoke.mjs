@@ -63,10 +63,22 @@ async function timedFetch(url, init) {
 }
 
 async function postVerify(sample) {
+  const body = { stops: sample.stops };
+  if (sample.date !== undefined) body.date = sample.date;
   return timedFetch(`${BASE_URL}/api/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ date: sample.date, stops: sample.stops }),
+    body: JSON.stringify(body),
+  });
+}
+
+async function postVerifyText(text, date) {
+  const body = { text };
+  if (date !== undefined) body.date = date;
+  return timedFetch(`${BASE_URL}/api/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
 }
 
@@ -361,6 +373,116 @@ async function main() {
   } catch (err) {
     record(
       "license S4",
+      false,
+      0,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
+  // ⑨ M6 여러 날 일정(S5): M3 테스트의 3일 일정을 stops(장소마다 date)로 보내
+  // 날짜 3개, 1/13 경복궁 ok, 각 날 첫 구간 travel_from_prev 없음, 날짜 경고 한 줄을 확인한다.
+  try {
+    const s5Stops = [
+      { place: "명동", date: "2027-01-12", start: "17:30" },
+      { place: "N서울타워", date: "2027-01-12", start: "19:30" },
+      { place: "경복궁", date: "2027-01-13", start: "09:30" },
+      { place: "국립현대미술관", date: "2027-01-13", start: "13:00" },
+      { place: "인사동", date: "2027-01-13", start: "16:00" },
+      { place: "덕수궁", date: "2027-01-14", start: "13:30" },
+      { place: "광장시장", date: "2027-01-14", start: "17:30" },
+    ];
+    const { res, json, ms } = await postVerify({ stops: s5Stops });
+    const segs = Array.isArray(json?.segments) ? json.segments : [];
+    const dates = [...new Set(segs.map((s) => s.date))];
+    const gbg = segs.find(
+      (s) => s.date === "2027-01-13" && s.place?.query === "경복궁",
+    );
+    const firstOfDays = [];
+    const seenDates = new Set();
+    for (const s of segs) {
+      if (!seenDates.has(s.date)) {
+        seenDates.add(s.date);
+        firstOfDays.push(s);
+      }
+    }
+    const noTravelOnFirst =
+      firstOfDays.length === 3 &&
+      firstOfDays.every((s) => s.travel_from_prev == null);
+    const warnings = Array.isArray(json?.extraction_warnings)
+      ? json.extraction_warnings
+      : [];
+    const dateWarnings = warnings.filter((w) =>
+      String(w).startsWith("글의 날짜"),
+    );
+    const ok =
+      res.ok &&
+      segs.length === s5Stops.length &&
+      arrEqual(dates, ["2027-01-12", "2027-01-13", "2027-01-14"]) &&
+      gbg?.time?.verdict === "ok" &&
+      noTravelOnFirst &&
+      dateWarnings.length === 1 &&
+      dateWarnings[0] === "글의 날짜 3개(2027-01-12~01-14)로 나눠 판정했습니다";
+    record(
+      "multiday S5",
+      ok,
+      ms,
+      ok
+        ? `3 days [${dates.join(", ")}], 1/13 경복궁=ok, first travel=none, warn=1`
+        : `HTTP ${res.status} dates=[${dates.join(",")}] gbg=${gbg?.time?.verdict ?? "none"} firstNoTravel=${noTravelOnFirst} dateWarn=${dateWarnings.length}`,
+    );
+  } catch (err) {
+    record(
+      "multiday S5",
+      false,
+      0,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
+  // ⑩ M6 글 입력 S5-text(선택): 서버에 OPENAI_API_KEY가 있을 때만 "1월 12일 (화) …" 2일치 글로 보내
+  // 날짜 2개(2027-01-12·13)를 확인한다. 키가 없으면 SKIP.
+  try {
+    const s5Text = [
+      "1월 12일 (화) – 도착",
+      "17:30 | 명동: 저녁 식사 및 길거리 음식",
+      "19:30 | N서울타워: 전망대 야경",
+      "1월 13일 (수) – 궁궐",
+      "09:30 | 경복궁: 궁궐 관람 (2시간)",
+      "13:00 | 국립현대미술관: 전시 관람",
+    ].join("\n");
+    const { res, json, ms } = await postVerifyText(s5Text);
+    const hasClientOpenAiKey = Boolean(process.env.OPENAI_API_KEY?.trim());
+    if (
+      res.status === 502 &&
+      json?.error?.code === "UPSTREAM" &&
+      !hasClientOpenAiKey
+    ) {
+      rows.push({
+        check: "multiday S5-text",
+        status: "SKIP",
+        ms,
+        warn: "",
+        detail: "OPENAI_API_KEY 없음(또는 LLM 호출 불가) — 건너뜀",
+      });
+    } else {
+      const segs = Array.isArray(json?.segments) ? json.segments : [];
+      const dates = [...new Set(segs.map((s) => s.date))].sort();
+      const ok =
+        res.ok &&
+        segs.length >= 2 &&
+        arrEqual(dates, ["2027-01-12", "2027-01-13"]);
+      record(
+        "multiday S5-text",
+        ok,
+        ms,
+        ok
+          ? `2 days [${dates.join(", ")}] (${segs.length} stops)`
+          : `HTTP ${res.status} dates=[${dates.join(",")}] code=${json?.error?.code ?? "none"}`,
+      );
+    }
+  } catch (err) {
+    record(
+      "multiday S5-text",
       false,
       0,
       err instanceof Error ? err.message : String(err),
