@@ -12,7 +12,7 @@ export const TRANSIT_OVERHEAD_MIN = 10;
 export const WALK_LIMIT_KM = { more: 2.0, normal: 1.2, less: 0.6 } as const;
 
 export const LIMITS = { MAX_STOPS: 12, MAX_TEXT: 8000, MAX_PLACE_LEN: 100, RATE_PER_MIN: 30 } as const;
-export const TIMEOUT_MS = { SEOUL: 3000, LLM: 8000 } as const;
+export const TIMEOUT_MS = { SEOUL: 3000, LLM: 25000 } as const;
 export const CACHE_TTL_MS = 600000;
 
 export const LICENSE = { CLOSED_SINCE: "2022-01-01", MIN_OPEN_DAYS: 180 } as const;
