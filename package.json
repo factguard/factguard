@@ -6,7 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "snapshot": "node scripts/snapshot.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "mcp:list": "npx @modelcontextprotocol/inspector --cli http://localhost:3000/api/mcp --transport http --method tools/list",
+    "sbom": "npx @cyclonedx/cyclonedx-npm --ignore-npm-errors --output-file sbom.json",
+    "license:build": "node scripts/build-license-index.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
