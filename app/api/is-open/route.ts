@@ -1,5 +1,6 @@
 import { UpstreamError } from "@/lib/official/seoul";
 import { isOpenByName, ServiceError } from "@/lib/service";
+import { allow, clientKeyFromRequest, rateLimitResponse } from "@/lib/store/rate";
 import type { ApiError, Lang } from "@/lib/types";
 
 function errorResponse(code: ApiError["error"]["code"], message: string, status: number): Response {
@@ -8,6 +9,10 @@ function errorResponse(code: ApiError["error"]["code"], message: string, status:
 }
 
 export async function GET(req: Request): Promise<Response> {
+  if (!allow(clientKeyFromRequest(req))) {
+    return rateLimitResponse();
+  }
+
   const { searchParams } = new URL(req.url);
   const place = searchParams.get("place") ?? "";
   const date = searchParams.get("date") ?? "";

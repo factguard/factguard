@@ -114,12 +114,12 @@ async function main() {
   const rows = [];
   let failed = false;
 
-  const record = (name, ok, ms, detail) => {
+  const record = (name, ok, ms, detail, statusOverride) => {
     const warn = ms > SLOW_MS ? `WARN >${SLOW_MS}ms` : "";
     if (!ok) failed = true;
     rows.push({
       check: name,
-      status: ok ? "PASS" : "FAIL",
+      status: statusOverride ?? (ok ? "PASS" : "FAIL"),
       ms,
       warn,
       detail,
@@ -240,6 +240,87 @@ async function main() {
     );
   } catch (err) {
     record("fix S1 seg=0", false, 0, err instanceof Error ? err.message : String(err));
+  }
+
+  // ⑦ 임시 휴관 등록 → S1 경복궁 conflict(closed_exception) → 삭제 → 다시 tight (ADMIN_KEY 없으면 건너뜀)
+  const adminKey = process.env.ADMIN_KEY?.trim() ?? "";
+  if (!adminKey) {
+    record("admin exception", true, 0, "ADMIN_KEY not set — skipped", "SKIP");
+  } else {
+    let createdId = null;
+    try {
+      const s1 = CASES[0];
+      const postRes = await timedFetch(`${BASE_URL}/api/admin/exceptions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-key": adminKey,
+        },
+        body: JSON.stringify({
+          cid: "KOP000072",
+          date: "2026-12-14",
+          kind: "closed",
+          note: "smoke 임시 휴관",
+        }),
+      });
+      createdId = postRes.json?.id ?? null;
+      if (!postRes.res.ok || !createdId) {
+        record(
+          "admin exception",
+          false,
+          postRes.ms,
+          `POST failed HTTP ${postRes.res.status}`,
+        );
+      } else {
+        const afterAdd = await postVerify(s1);
+        const gbgAfterAdd = afterAdd.json?.segments?.[2];
+        const isClosedEx =
+          afterAdd.res.ok &&
+          gbgAfterAdd?.time?.verdict === "conflict" &&
+          gbgAfterAdd?.time?.reason === "closed_exception";
+
+        const delRes = await timedFetch(
+          `${BASE_URL}/api/admin/exceptions?id=${encodeURIComponent(createdId)}`,
+          {
+            method: "DELETE",
+            headers: { "x-admin-key": adminKey },
+          },
+        );
+        if (delRes.res.ok) createdId = null;
+
+        const afterDel = await postVerify(s1);
+        const gbgAfterDel = afterDel.json?.segments?.[2];
+        const isBackToTight =
+          afterDel.res.ok && gbgAfterDel?.time?.verdict === "tight";
+
+        const totalMs = Math.max(postRes.ms, afterAdd.ms, delRes.ms, afterDel.ms);
+        const ok = isClosedEx && delRes.res.ok && isBackToTight;
+        record(
+          "admin exception",
+          ok,
+          totalMs,
+          ok
+            ? "closed_exception -> deleted -> tight"
+            : `afterAdd=${gbgAfterAdd?.time?.verdict}(${gbgAfterAdd?.time?.reason}) del=${delRes.res.status} afterDel=${gbgAfterDel?.time?.verdict}`,
+        );
+      }
+    } catch (err) {
+      record("admin exception", false, 0, err instanceof Error ? err.message : String(err));
+    } finally {
+      if (createdId) {
+        try {
+          await fetch(
+            `${BASE_URL}/api/admin/exceptions?id=${encodeURIComponent(createdId)}`,
+            {
+              method: "DELETE",
+              headers: { "x-admin-key": adminKey },
+            },
+          );
+        } catch {
+          // cleanup best-effort
+        }
+      }
+    }
   }
 
   // ⑤ 표 출력
