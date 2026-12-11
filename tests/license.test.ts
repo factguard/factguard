@@ -332,3 +332,20 @@ describe("applyLicense", () => {
     expect(out.fact.official).toBe("인허가: 영업 중 · 같은 이름 3곳");
   });
 });
+
+describe("색인 이름이 Object 기본 속성과 같을 때(리뷰: /api/verify 500)", () => {
+  // JSON.parse로 읽은 by_name은 일반 객체라 constructor·__proto__가 상속 값으로 잡힌다.
+  test.each(["카페 constructor", "(맛집)__proto__", "카페 __proto__"])(
+    "%s → none, 예외 없음",
+    (q) => {
+      expect(() => look(q)).not.toThrow();
+      expect(look(q).status).toBe("none");
+    },
+  );
+
+  test("JSON으로 읽은 색인에서도 같다", () => {
+    const parsed = JSON.parse(JSON.stringify(INDEX)) as LicenseIndex;
+    expect(lookupLicense("카페 constructor", parsed, []).status).toBe("none");
+    expect(lookupLicense("(맛집)__proto__", parsed, []).status).toBe("none");
+  });
+});
