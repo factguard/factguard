@@ -1,6 +1,8 @@
 // 판정 → 화면 표시 변환표. 판정을 계산하지 않고, 받은 값을 글자·색으로만 바꾼다.
 import type {
+  Exception,
   FixCandidate,
+  PlaceEntry,
   Segment,
   Stop,
   TimeVerdict,
@@ -183,3 +185,86 @@ export function stopsFromResult(result: VerifyResult): Stop[] {
     ...(s.stay_src === "given" ? { stay_min: s.stay_min } : {}),
   }));
 }
+
+// ---------- P7 운영자 폼 ----------
+
+export const ADMIN_KEY_WRONG = "관리자 키가 맞지 않습니다";
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** 임시 휴관 등록 폼의 장소 목록: cid가 있는 장소만(서울관광 공식 데이터와 이어진 곳). */
+export function adminPlaceOptions(
+  places: PlaceEntry[],
+): { cid: string; name: string }[] {
+  return places
+    .filter((p): p is PlaceEntry & { cid: string } => Boolean(p.cid))
+    .map((p) => ({ cid: p.cid, name: p.name_ko }));
+}
+
+export type ExceptionForm = {
+  cid: string;
+  date: string;
+  kind: Exception["kind"];
+  open: string;
+  close: string;
+  last_entry: string;
+  note: string;
+};
+
+export type ExceptionBody = Omit<Exception, "id">;
+
+/** 폼 값 → 등록 본문. id는 서버가 만든다. 휴관이면 시각을 보내지 않는다. */
+export function buildExceptionBody(
+  f: ExceptionForm,
+): { ok: true; body: ExceptionBody } | { ok: false; message: string } {
+  if (!f.cid) return { ok: false, message: "장소를 고르세요." };
+  if (!DATE_RE.test(f.date)) return { ok: false, message: "날짜를 고르세요." };
+  const note = f.note.trim();
+  const body: ExceptionBody = { cid: f.cid, date: f.date, kind: f.kind };
+  if (f.kind === "hours") {
+    if (!HHMM_RE.test(f.open) || !HHMM_RE.test(f.close))
+      return {
+        ok: false,
+        message: "여는 시각과 닫는 시각을 HH:MM으로 적으세요.",
+      };
+    if (f.open >= f.close)
+      return { ok: false, message: "여는 시각이 닫는 시각보다 빨라야 합니다." };
+    body.open = f.open;
+    body.close = f.close;
+    if (f.last_entry) {
+      if (!HHMM_RE.test(f.last_entry))
+        return { ok: false, message: "입장 마감을 HH:MM으로 적으세요." };
+      body.last_entry = f.last_entry;
+    }
+  }
+  if (note) body.note = note;
+  return { ok: true, body };
+}
+
+/** 등록 목록 한 줄: "경복궁 · 2026-12-14 · 휴관 · 메모" */
+export function exceptionLine(e: Exception, places: PlaceEntry[]): string {
+  const name = places.find((p) => p.cid === e.cid)?.name_ko ?? e.cid;
+  const what =
+    e.kind === "closed"
+      ? "휴관"
+      : `시간 변경 ${e.open ?? "?"}–${e.close ?? "?"}` +
+        (e.last_entry ? `, 입장 마감 ${e.last_entry}` : "");
+  return [name, e.date, what, e.note].filter(Boolean).join(" · ");
+}
+
+export function mcpUrl(origin: string): string {
+  return `${origin}/api/mcp`;
+}
+
+export const MCP_TOOLS: { name: string; desc: string }[] = [
+  {
+    name: "verify_itinerary",
+    desc: "일정 전체를 공식 데이터로 판정(가능·빠듯함·충돌·확인 필요)",
+  },
+  { name: "is_open", desc: "한 장소가 그 날짜·시각에 여는지 확인" },
+  {
+    name: "suggest_fix",
+    desc: "충돌 구간의 대안 최대 2개(다시 검사까지 끝낸 것)",
+  },
+];

@@ -1,12 +1,14 @@
 // 화면 → 서버 호출. 기본은 실제 /api/verify. NEXT_PUBLIC_USE_MOCK=1이면 data/mock/의 가짜 결과를 0.4초 뒤에 돌려준다.
 import type {
   ApiError,
+  Exception,
   FixCandidate,
   Lang,
   Prefs,
   Stop,
   VerifyResult,
 } from "@/lib/types";
+import { ADMIN_KEY_WRONG, type ExceptionBody } from "@/lib/ui";
 
 export type VerifyBody = {
   stops?: Stop[];
@@ -98,4 +100,73 @@ export async function fix(body: FixBody): Promise<FixResponse> {
     return (await import("@/data/mock/fix-monday.json")).default as FixResponse;
   }
   return post<FixResponse>("/api/fix", body);
+}
+
+// ---------- 운영자(P7). 관리자 키는 x-admin-key 헤더로만 보낸다(주소·저장소에 두지 않는다). ----------
+
+async function adminRequest(
+  url: string,
+  key: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("x-admin-key", key);
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, headers });
+  } catch {
+    throw new Error("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+  }
+  if (res.ok) return res;
+  if (res.status === 401) throw new Error(ADMIN_KEY_WRONG);
+  if (res.status === 404)
+    throw new Error("서버에 아직 이 기능이 없습니다 (HTTP 404).");
+  let message = `요청이 실패했습니다 (HTTP ${res.status}).`;
+  try {
+    const data: unknown = await res.json();
+    if (isApiError(data)) message = data.error.message;
+  } catch {
+    // 본문이 JSON이 아니면 상태 코드 문장을 쓴다.
+  }
+  throw new Error(message);
+}
+
+export async function adminListExceptions(key: string): Promise<Exception[]> {
+  const res = await adminRequest("/api/admin/exceptions", key);
+  const data: unknown = await res.json();
+  if (Array.isArray(data)) return data as Exception[];
+  if (
+    typeof data === "object" &&
+    data !== null &&
+    Array.isArray((data as { exceptions?: unknown }).exceptions)
+  )
+    return (data as { exceptions: Exception[] }).exceptions;
+  throw new Error("등록 목록을 읽지 못했습니다.");
+}
+
+export async function adminAddException(
+  key: string,
+  body: ExceptionBody,
+): Promise<void> {
+  await adminRequest("/api/admin/exceptions", key, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function adminDeleteException(
+  key: string,
+  id: string,
+): Promise<void> {
+  await adminRequest(
+    `/api/admin/exceptions?id=${encodeURIComponent(id)}`,
+    key,
+    { method: "DELETE" },
+  );
+}
+
+export async function adminBacklogCsv(key: string): Promise<Blob> {
+  const res = await adminRequest("/api/admin/backlog", key);
+  return res.blob();
 }
