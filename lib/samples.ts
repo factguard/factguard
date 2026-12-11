@@ -2,7 +2,7 @@
 import type { Stop } from "@/lib/types";
 
 export type Sample = {
-  id: "S1" | "S2" | "S3";
+  id: "S1" | "S2" | "S3" | "S4";
   label: string;
   date: string;
   stops: Stop[];
@@ -37,6 +37,17 @@ export const SAMPLES: Sample[] = [
     stops: [
       { place: "명동", start: "19:30" },
       { place: "N서울타워", start: "22:10", stay_min: 60 },
+    ],
+  },
+  {
+    // L2: 서울관광 MCP 식당(토속촌삼계탕)과 인허가 색인으로만 찾는 곳(폐업·영업). 색인이 없는 PC에서는 모두 '확인 필요'.
+    id: "S4",
+    label: "식당·카페",
+    date: "2026-12-14",
+    stops: [
+      { place: "토속촌삼계탕", start: "12:00" },
+      { place: "스타벅스 광화문D타워점", start: "14:00" },
+      { place: "런던베이글뮤지엄 안국", start: "15:30" },
     ],
   },
 ];
