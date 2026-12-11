@@ -70,6 +70,18 @@ async function postVerify(sample) {
   });
 }
 
+async function postFix(sample, segmentIdx) {
+  return timedFetch(`${BASE_URL}/api/fix`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      date: sample.date,
+      stops: sample.stops,
+      segment_idx: segmentIdx,
+    }),
+  });
+}
+
 async function callMcpVerify(sample) {
   return timedFetch(`${BASE_URL}/api/mcp`, {
     method: "POST",
@@ -203,6 +215,31 @@ async function main() {
     );
   } catch (err) {
     record("is-open 창덕궁", false, 0, err instanceof Error ? err.message : String(err));
+  }
+
+  // ⑥ POST /api/fix S1 segment 0 → swap_day 2026-12-16, replace_place 국립민속박물관, conflict=0
+  try {
+    const s1 = CASES[0];
+    const { res, json, ms } = await postFix(s1, 0);
+    const candidates = Array.isArray(json?.candidates) ? json.candidates : [];
+    const swap = candidates.find((c) => c.strategy === "swap_day");
+    const rep = candidates.find((c) => c.strategy === "replace_place");
+    const ok =
+      res.ok &&
+      swap?.date === "2026-12-16" &&
+      swap?.recheck?.summary?.conflict === 0 &&
+      rep?.stops?.[0]?.place === "국립민속박물관" &&
+      rep?.recheck?.summary?.conflict === 0;
+    record(
+      "fix S1 seg=0",
+      ok,
+      ms,
+      ok
+        ? `swap=${swap.date}, replace=${rep.stops[0].place}, conflicts=0`
+        : `HTTP ${res.status} swap=${swap?.date ?? "none"}(c=${swap?.recheck?.summary?.conflict}) replace=${rep?.stops?.[0]?.place ?? "none"}(c=${rep?.recheck?.summary?.conflict})`,
+    );
+  } catch (err) {
+    record("fix S1 seg=0", false, 0, err instanceof Error ? err.message : String(err));
   }
 
   // ⑤ 표 출력

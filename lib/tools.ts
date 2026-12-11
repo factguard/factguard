@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { UpstreamError } from "@/lib/official/seoul";
-import { isOpenByName, ServiceError, verify } from "@/lib/service";
+import { isOpenByName, ServiceError, suggestFix, verify } from "@/lib/service";
 
 const DateZ = z
   .string()
@@ -174,13 +174,24 @@ export function registerTools(server: McpServer): void {
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ stops, date, segment_idx }) => {
+    async ({ stops, date, segment_idx, prefs, lang }) => {
       console.log(`[mcp] suggest_fix stops=${stops.length} date=${date} segment_idx=${segment_idx}`);
 
-      // A의 suggestFix(lib/fix) 구현 전까지 빈 후보 목록을 돌려준다.
-      return {
-        content: [{ type: "text", text: JSON.stringify({ candidates: [] }) }],
-      };
+      try {
+        const result = await suggestFix({
+          stops,
+          date,
+          segment_idx,
+          prefs,
+          lang: lang ?? "en",
+          client: "mcp",
+        });
+        return {
+          content: [{ type: "text", text: JSON.stringify(result) }],
+        };
+      } catch (err) {
+        return toolError(err);
+      }
     },
   );
 }
