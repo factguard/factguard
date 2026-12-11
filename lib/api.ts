@@ -72,17 +72,20 @@ export function buildVerifyBody(input: {
     : { text: input.text.trim(), date: input.date };
 }
 
-/** [고치기] 본문(런북 P6): 지금 화면이 쓰는 stops·date와 고칠 구간 번호. */
+/** [고치기] 본문(런북 P6): 지금 화면이 쓰는 stops·date와 고칠 구간 번호. 옵션 바(X2)에서 고른 prefs가 있으면 싣는다. */
 export function buildFixBody(input: {
   stops: Stop[];
   date: string;
   segment_idx: number;
+  prefs?: Prefs;
 }): FixBody {
-  return {
+  const body: FixBody = {
     stops: input.stops,
     date: input.date,
     segment_idx: input.segment_idx,
   };
+  if (input.prefs) body.prefs = input.prefs;
+  return body;
 }
 
 export async function verify(body: VerifyBody): Promise<VerifyResult> {
