@@ -115,8 +115,11 @@ export function segmentTime(seg: Segment, baseDate?: string): string {
   return day + "시각 없음";
 }
 
+// 영어(라틴 문자)로 쓴 장소가 공식 장소에 연결되면 "경복궁 · Gyeongbokgung Palace"처럼 함께 보인다.
 export function segmentName(seg: Segment): string {
-  return seg.place.name_ko ?? seg.place.query;
+  const { name_ko, query } = seg.place;
+  if (name_ko && query !== name_ko && /[A-Za-z]/.test(query)) return `${name_ko} · ${query}`;
+  return name_ko ?? query;
 }
 
 // M7: 체류를 비워 다음 일정 시각까지로 계산했으면(notes stay_from_gap) "(다음 일정까지)".
