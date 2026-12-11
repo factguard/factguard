@@ -17,11 +17,15 @@ export type BuildFixesInput = {
   linked: Linked[];
   places: PlaceEntry[];
   answers: Answer[];
+  /** swap_day로 쓰지 않을 날짜(여러 날 일정에서 다른 날로 이미 쓰는 날짜). */
+  excludeDates?: readonly string[];
 };
 
 type PlaceGroup = PlaceEntry["group"];
 
 const SWAP_DAYS = 6;
+// 빼는 날짜가 있어도 6개를 채우되, 너무 먼 날까지 가지 않는다.
+const SWAP_SEARCH_LIMIT = 60;
 const MAX_REPLACE = 6;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -60,16 +64,22 @@ function coordsOf(target?: { lat?: number; lng?: number }): LatLng | null {
 
 export function buildFixes(input: BuildFixesInput): FixPlan[] {
   const { stops, date, segment_idx, linked, places, answers } = input;
+  const excluded = new Set(input.excludeDates ?? []);
   const plans: FixPlan[] = [];
 
-  // ① swap_day: 일정 전체를 date+1 … date+6으로 옮긴 계획 6개(가까운 날 먼저). stops는 그대로.
-  for (let offset = 1; offset <= SWAP_DAYS; offset++) {
+  // ① swap_day: 일정 전체를 date+1, date+2 …로 옮긴 계획 최대 6개(가까운 날 먼저). stops는 그대로.
+  //    다른 날로 이미 쓰는 날짜(excludeDates)는 건너뛴다.
+  let swaps = 0;
+  for (let offset = 1; swaps < SWAP_DAYS && offset <= SWAP_SEARCH_LIMIT; offset++) {
+    const next = addDays(date, offset);
+    if (excluded.has(next)) continue;
     plans.push({
       strategy: "swap_day",
-      date: addDays(date, offset),
+      date: next,
       stops: stops.map((s) => ({ ...s })),
       changed: {},
     });
+    swaps++;
   }
 
   // ② replace_place: 충돌 구간의 linked.match가 "none"이거나 범위 밖이면 만들지 않는다.

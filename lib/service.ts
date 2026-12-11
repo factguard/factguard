@@ -36,6 +36,7 @@ import type {
   Stop,
   TravelFn,
   VerifyResult,
+  Weekday,
 } from "@/lib/types";
 
 export type ErrorCode = ApiError["error"]["code"];
@@ -158,13 +159,51 @@ const AREA_NAMES = new Set([
   "연남동",
   "홍대",
   "송리단길",
+  // 영문 지역명(정규화: 소문자, 공백·하이픈 제거). "Myeong-dong" → myeongdong
+  "myeongdong",
+  "hongdae",
+  "hongik",
+  "seongsu",
+  "itaewon",
+  "gangnam",
+  "yeouido",
+  "cheonggyecheon",
+  "seochon",
+  "ikseondong",
+  "apgujeong",
+  "euljiro",
+  "haebangchon",
+  "gyeongnidan",
+  "gyeongnidangil",
+  "dongdaemun",
+  "namdaemun",
+  "gwanghwamun",
+  "mangwon",
+  "yeonnam",
+  "hannam",
+  "sinsa",
+  "jamsil",
+  "thehyundaiseoul",
+  "songridangil",
+  "yongridangil",
 ]);
+// 영문 이름 끝의 -dong(동)·-gil(길)·street. 한글이 없는 이름에만 쓴다.
+const EN_AREA_SUFFIX = /^[a-z0-9]+(dong|gil|street)$/;
 // L1b: 업종 일반명. 정규화 이름이 이 말로 시작하면 인허가를 보지 않는다("코리안바베큐" 같은 이름의 가게가 여럿 있다).
 const GENERIC_NAMES = ["코리안바베큐", "찜질방", "노래방", "코인노래방", "포차", "브런치"];
 
 function looksLikeArea(query: string): boolean {
   const q = normalizeName(query);
-  return q.length <= 2 || AREA_SUFFIX.test(q) || AREA_NAMES.has(q);
+  return q.length <= 2 || AREA_SUFFIX.test(q) || AREA_NAMES.has(q) || EN_AREA_SUFFIX.test(q);
+}
+
+// 「궁」「타워」로 끝나는 이름은 명소다. 인허가 조회에서는 빼되(looksLikeArea), 못 찾았다고 거리·지역으로 안내하지 않는다.
+const LANDMARK_SUFFIX = /(궁|타워)$/;
+
+/** 거리·지역(street)으로 판정할 이름: 지역 이름 목록에 있거나, 지역 모양이면서 명소 접미사로 끝나지 않는 이름. */
+function looksLikeStreet(query: string): boolean {
+  const q = normalizeName(query);
+  return AREA_NAMES.has(q) || (looksLikeArea(query) && !LANDMARK_SUFFIX.test(q));
 }
 
 function looksGeneric(query: string): boolean {
@@ -187,7 +226,16 @@ async function linkWithRetry(linkFn: typeof linkPlace, query: string): Promise<L
 
 /** 공식 데이터에 없는(match none) 지명은 거리·지역으로 판정한다(not_linked 대신 street 이유). */
 function asStreetIfArea(linked: Linked, query: string): Linked {
-  if (linked.match !== "none" || linked.group || !looksLikeArea(query)) return linked;
+  if (linked.match !== "none" || linked.group || !looksLikeStreet(query)) return linked;
+  return { ...linked, group: "street" };
+}
+
+/**
+ * 검색으로 찾았지만 공식 상세를 받지 못한 지명도 거리·지역으로 본다(not_linked 대신 street).
+ * 예: 영어 검색의 Hongdae·Itaewon은 KOP cid로 바뀌지만 상세가 없어 판정할 자료가 없다.
+ */
+function asStreetIfNoOfficial(linked: Linked, official: OfficialPlace | null, query: string): Linked {
+  if (linked.match !== "search" || official || linked.group || !looksLikeStreet(query)) return linked;
   return { ...linked, group: "street" };
 }
 
@@ -246,6 +294,20 @@ function p3RenderMessage(
   lang: Lang,
 ): string {
   return key === "disclaimer" ? DISCLAIMER[lang] : renderMessage(key, params, lang);
+}
+
+// 영어 문장에서만: 영어(라틴 문자)로 쓴 장소가 공식 한국어 이름과 다르면 {place}를 "query (name_ko)"로 넘긴다
+// (예: "Gyeongbokgung Palace (경복궁) is closed on Tuesdays."). ko는 손대지 않는다(조사 계산 그대로).
+// params.place가 없는 문장(장소 이름을 안 쓰는 문장)은 그대로 둔다.
+function bilingualParams(
+  params: Record<string, string | number>,
+  query: string,
+  nameKo: string | undefined,
+  lang: Lang,
+): Record<string, string | number> {
+  if (lang !== "en" || params.place === undefined || !nameKo) return params;
+  if (query === nameKo || !/[A-Za-z]/.test(query)) return params;
+  return { ...params, place: `${query} (${nameKo})` };
 }
 
 function defaultReadSnapshotSavedAt(): string | null {
@@ -429,6 +491,9 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   );
 
   const officials = fetchedList.map((f) => f?.place ?? null);
+  officials.forEach((o, i) => {
+    linkedList[i] = asStreetIfNoOfficial(linkedList[i], o, stops[i].place);
+  });
   const modes = fetchedList.filter((f): f is { place: OfficialPlace; mode: Mode } => f !== null).map((f) => f.mode);
 
   // 4-1) L2: 공식 데이터에 없는 곳·서울관광 MCP 식당은 인허가 색인을 본다. 색인이 없으면 건너뛴다.
@@ -531,7 +596,11 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   // 6) EngineSegment -> Segment (message 렌더링, params 제거)
   const segments: Segment[] = engineSegments.map((es) => {
     const { params, ...rest } = es;
-    const message = renderMessageFn(rest.time.reason, params, lang);
+    const message = renderMessageFn(
+      rest.time.reason,
+      bilingualParams(params, rest.place.query, rest.place.name_ko, lang),
+      lang,
+    );
     const source = rest.fact.source
       ? { ...rest.fact.source, as_of: rest.fact.source.as_of ?? dataAsOf }
       : {
@@ -610,7 +679,7 @@ export async function isOpenByName(
   const renderMessageFn = deps.renderMessage ?? p3RenderMessage;
   const readSnapshotSavedAtFn = deps.readSnapshotSavedAt ?? defaultReadSnapshotSavedAt;
 
-  const linked = asStreetIfArea(await linkWithRetry(linkPlaceFn, req.place), req.place);
+  let linked = asStreetIfArea(await linkWithRetry(linkPlaceFn, req.place), req.place);
   let official: OfficialPlace | null = null;
   if (linked.cid) {
     try {
@@ -620,6 +689,7 @@ export async function isOpenByName(
       official = null;
     }
   }
+  linked = asStreetIfNoOfficial(linked, official, req.place);
   const answer = linked.cid
     ? (loadAnswersFn().find((a) => a.cid === linked.cid) ?? null)
     : null;
@@ -656,7 +726,11 @@ export async function isOpenByName(
       return {
         open: out.time.verdict === "conflict" ? false : null,
         reason: out.time.reason,
-        message: renderMessageFn(out.time.reason, out.params, lang),
+        message: renderMessageFn(
+          out.time.reason,
+          bilingualParams(out.params, req.place, String(out.params.place ?? ""), lang),
+          lang,
+        ),
         source: licenseSource(hit, licenseIndex),
       };
     }
@@ -669,7 +743,11 @@ export async function isOpenByName(
         ? false
         : null;
 
-  const message = renderMessageFn(checked.reason, checked.params, lang);
+  const message = renderMessageFn(
+    checked.reason,
+    bilingualParams(checked.params, req.place, answer?.name_ko ?? official?.name_ko, lang),
+    lang,
+  );
   const cid = linked.cid ?? answer?.cid ?? official?.cid;
   const url = answer?.source_url ?? official?.homepage;
   const asOf =
@@ -701,12 +779,38 @@ function changedSegmentRank(recheck: VerifyResult, segmentIdx: number): number {
   return 2;
 }
 
+const SHORT_WEEKDAY: Record<Lang, Record<Weekday, string>> = {
+  ko: { mon: "월", tue: "화", wed: "수", thu: "목", fri: "금", sat: "토", sun: "일" },
+  en: { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" },
+};
+const EN_MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "1월 19일(화)" / "Jan 19 (Tue)". 요일은 UTC로만 계산한다. */
+function shortDate(date: string, lang: Lang): string {
+  const m = Number(date.slice(5, 7));
+  const d = Number(date.slice(8, 10));
+  const wd = SHORT_WEEKDAY[lang][weekdayOf(date)];
+  return lang === "ko" ? `${m}월 ${d}일(${wd})` : `${EN_MONTH[m - 1]} ${d} (${wd})`;
+}
+
+/**
+ * fromDate: 여러 날 일정에서 옮기는 날(그날). 주면 "1월 19일(화) → 1월 20일(수)"처럼 그날 기준으로 쓴다.
+ * 없으면(하루 일정) 지금까지와 같다.
+ */
 function buildFixWhy(
   plan: FixPlan,
   lang: Lang,
   renderMessageFn: RenderMessageFn,
+  fromDate?: string,
 ): string {
   if (plan.strategy === "swap_day") {
+    if (fromDate) {
+      return renderMessageFn(
+        "fix_swap_day_multi",
+        { from: shortDate(fromDate, lang), to: shortDate(plan.date, lang) },
+        lang,
+      );
+    }
     return renderMessageFn(
       "fix_swap_day",
       { date: plan.date, weekday: weekdayOf(plan.date) },
@@ -772,18 +876,34 @@ export async function suggestFix(
     return pending;
   };
 
-  const linked = await Promise.all(req.stops.map((s) => linkWithRetry(linkPlaceFn, s.place)));
+  // M5: 고치기는 충돌 구간의 "그날"만 기준으로 한다. stop.date가 없으면 req.date로 본다.
+  const dateOf = (s: Stop) => s.date ?? req.date;
+  const dayDate = dateOf(req.stops[req.segment_idx]);
+  const dayIdx = req.stops.flatMap((s, i) => (dateOf(s) === dayDate ? [i] : []));
+  const localIdx = dayIdx.indexOf(req.segment_idx);
+  const dayStops = dayIdx.map((i) => req.stops[i]);
+  const otherDates = [...new Set(req.stops.map(dateOf).filter((d) => d !== dayDate))];
+  // 여러 날이거나 그날 stop에 날짜가 적혀 있으면 계획의 stops에 날짜를 실제로 넣는다
+  // (verify는 stop.date ?? req.date를 쓰므로 plan.date만 바꾸면 날짜가 바뀌지 않는다).
+  // 날짜가 없는 하루 일정은 지금까지와 같다.
+  const multiDay = otherDates.length > 0;
+  const writeDates = multiDay || dayStops.some((s) => s.date !== undefined);
+
+  const linked = await Promise.all(dayStops.map((s) => linkWithRetry(linkPlaceFn, s.place)));
   const places = loadPlacesFn();
   const answers = loadAnswersFn();
 
   const plans = buildFixes({
-    stops: req.stops,
-    date: req.date,
-    segment_idx: req.segment_idx,
+    stops: dayStops,
+    date: dayDate,
+    segment_idx: localIdx,
     linked,
     places,
     answers,
-  });
+    excludeDates: otherDates,
+  }).map((plan): FixPlan =>
+    writeDates ? { ...plan, stops: plan.stops.map((s) => ({ ...s, date: plan.date })) } : plan,
+  );
 
   const recheckDeps: VerifyDeps = {
     ...deps,
@@ -820,17 +940,20 @@ export async function suggestFix(
       .filter((e) => e.plan.strategy === strategy)
       .sort((a, b) => {
         const rankDiff =
-          changedSegmentRank(a.recheck, req.segment_idx) -
-          changedSegmentRank(b.recheck, req.segment_idx);
+          changedSegmentRank(a.recheck, localIdx) -
+          changedSegmentRank(b.recheck, localIdx);
         return rankDiff !== 0 ? rankDiff : a.order - b.order;
       });
     const best = group[0];
     if (!best) continue;
+    // 응답 stops: 전체 일정에서 그날 구간만 계획으로 바꾼 목록(원래 순서). recheck는 그날 결과.
+    const stops = multiDay ? req.stops.map((s) => ({ ...s })) : best.plan.stops;
+    if (multiDay) dayIdx.forEach((orig, j) => (stops[orig] = best.plan.stops[j]));
     candidates.push({
       strategy: best.plan.strategy,
-      why: buildFixWhy(best.plan, lang, renderMessageFn),
+      why: buildFixWhy(best.plan, lang, renderMessageFn, multiDay ? dayDate : undefined),
       date: best.plan.date,
-      stops: best.plan.stops,
+      stops,
       recheck: best.recheck,
     });
   }

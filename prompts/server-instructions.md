@@ -13,3 +13,4 @@ How to answer the user:
 - A restaurant or cafe may be reported as "registered as closed" from Seoul's food-business license data. Give the closure date and
   ask the user to double-check, because a licensed business name can differ from the sign.
 - Travel times are estimates. Last entry times matter more than closing times.
+- If the user wrote a place in English, show both names: the user's name and the official Korean name from place.name_ko, e.g. Gyeongbokgung Palace (경복궁).

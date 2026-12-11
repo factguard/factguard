@@ -546,3 +546,86 @@ describe("M4 화면 날짜별 묶기", () => {
     expect(stopsFromResult(result).every((s) => !("date" in s))).toBe(true);
   });
 });
+
+describe("M7 다음 일정까지 체류", () => {
+  test("stay_from_gap이면 체류 뒤에 '(다음 일정까지)', 근거 메모 문장", () => {
+    const seg = {
+      ...insadong,
+      stay_min: 170,
+      stay_src: "default",
+      notes: ["stay_from_gap"],
+    } as Segment;
+    expect(stayText(seg)).toBe("체류 170분 (다음 일정까지)");
+    expect(noteText("stay_from_gap")).toBe(
+      "다음 일정 시각까지 머무는 것으로 계산했습니다",
+    );
+  });
+
+  test("메모가 없으면 지금처럼 '(기본)'", () => {
+    const seg = {
+      ...insadong,
+      stay_min: 60,
+      stay_src: "default",
+      notes: undefined,
+    } as Segment;
+    expect(stayText(seg)).toBe("체류 60분 (기본)");
+  });
+});
+
+describe("거리·지역 표시 구분(화면만)", () => {
+  const withTime = (verdict: Segment["time"]["verdict"], reason: Segment["time"]["reason"]): Segment =>
+    ({ ...cdg, time: { verdict, reason } }) as Segment;
+
+  test("displayKind: street → area, no_hours → unknown, ok → ok", async () => {
+    const { displayKind } = await import("@/lib/ui");
+    expect(displayKind(withTime("unknown", "street"))).toBe("area");
+    expect(displayKind(withTime("unknown", "no_hours"))).toBe("unknown");
+    expect(displayKind(withTime("ok", "ok_confirmed"))).toBe("ok");
+    expect(displayKind(withTime("conflict", "closed_weekday"))).toBe("conflict");
+  });
+
+  test("AREA_UI 표시값(클래스는 문자열 그대로)", async () => {
+    const { AREA_UI } = await import("@/lib/ui");
+    expect(AREA_UI).toEqual({
+      label: "거리·지역",
+      dot: "bg-zinc-300",
+      text: "text-zinc-500",
+      row: "border-dashed border-zinc-300 bg-white",
+    });
+  });
+
+  test("요약 나누기: 확인 필요에서 거리·지역을 빼고 맨 뒤에 붙인다", async () => {
+    const { summaryItems } = await import("@/lib/ui");
+    const segs = [
+      withTime("ok", "ok_confirmed"),
+      withTime("conflict", "closed_weekday"),
+      withTime("unknown", "street"),
+      withTime("unknown", "street"),
+      withTime("unknown", "no_hours"),
+    ];
+    expect(summaryItems(segs)).toEqual([
+      { kind: "ok", count: 1 },
+      { kind: "tight", count: 0 },
+      { kind: "conflict", count: 1 },
+      { kind: "unknown", count: 1 },
+      { kind: "area", count: 2 },
+    ]);
+  });
+
+  test("요약 나누기: 거리·지역이 없으면 4칸 그대로", async () => {
+    const { summaryItems } = await import("@/lib/ui");
+    expect(summaryItems([withTime("unknown", "no_hours"), withTime("tight", "tight_slack")])).toEqual([
+      { kind: "ok", count: 0 },
+      { kind: "tight", count: 1 },
+      { kind: "conflict", count: 0 },
+      { kind: "unknown", count: 1 },
+    ]);
+  });
+
+  test("요약 나누기 합계는 API summary 합계와 같다(mock)", async () => {
+    const { summaryItems } = await import("@/lib/ui");
+    const total = summaryItems(result.segments).reduce((n, i) => n + i.count, 0);
+    const apiTotal = Object.values(result.summary).reduce((n, v) => n + v, 0);
+    expect(total).toBe(apiTotal);
+  });
+});

@@ -101,6 +101,7 @@ const detailSchema = z.object({
   schedule: scheduleSchema,
   contact: z.object({ homepage: str }).nullish(),
   operating: z.object({ hours: str, closedDays: str, businessDays: str }).nullish(),
+  langCids: z.record(z.string(), z.string()).nullish(),
   sourceUpdatedAt: str,
   fetchedAt: str,
 });
@@ -172,6 +173,27 @@ export async function getPlace(cid: string): Promise<{ place: OfficialPlace; mod
   throw lastError instanceof UpstreamError ? lastError : new UpstreamError(`get_content_detail: unavailable for ${cid}`);
 }
 
+// ---------- 언어별 cid ----------
+// 영어(ENP…) 등 다른 언어 cid를 한국어 cid(KOP…)로 바꾼다. 다른 언어 상세의 title은 그 언어라
+// name_ko에 넣으면 안 되므로, 영어 cid는 여기서 KOP로 바꾼 뒤 getPlace를 쓴다.
+// 확정된 결과(찾음·ko 없음·없는 cid)만 캐시하고, 일시적 실패는 캐시하지 않고 null.
+
+const koCidCache = new Map<string, string | null>();
+
+export async function getKoCid(cid: string): Promise<string | null> {
+  if (cid.startsWith("KOP")) return cid;
+  if (koCidCache.has(cid)) return koCidCache.get(cid) ?? null;
+  try {
+    const d = detailSchema.parse(await callSeoulTool<unknown>("get_content_detail", { id: cid }));
+    const ko = d.langCids?.ko ?? null;
+    koCidCache.set(cid, ko);
+    return ko;
+  } catch (e) {
+    if (e instanceof NotFoundError) koCidCache.set(cid, null);
+    return null;
+  }
+}
+
 // ---------- 검색 ----------
 
 export type SearchItem = {
@@ -194,12 +216,13 @@ const searchItemSchema = z.object({
 export async function searchPlaces(
   group: SeoulGroup,
   keyword: string,
-  opts?: { start_date?: string; end_date?: string },
+  opts?: { start_date?: string; end_date?: string; language?: "ko" | "en" },
 ): Promise<SearchItem[]> {
   const args: Record<string, unknown> = { category_group: group };
   if (keyword) args.keyword = keyword;
   if (opts?.start_date) args.start_date = opts.start_date;
   if (opts?.end_date) args.end_date = opts.end_date;
+  if (opts?.language) args.language = opts.language;
   try {
     const results = await callSeoulTool<unknown>("search_contents", args);
     if (!Array.isArray(results)) return [];
@@ -228,6 +251,7 @@ export async function searchPlaces(
 export const __test = {
   reset() {
     cache.clear();
+    koCidCache.clear();
     snapshotPath = join(process.cwd(), "data", "snapshot", "places.json");
   },
   setSnapshotPath(p: string) {

@@ -11,7 +11,11 @@ import { loadPlaces } from "@/lib/data";
 import type { Lang, ReasonCode, Weekday } from "@/lib/types";
 
 export type MessageCode =
-  ReasonCode | "fix_swap_day" | "fix_replace_place" | "next_fix";
+  | ReasonCode
+  | "fix_swap_day"
+  | "fix_swap_day_multi"
+  | "fix_replace_place"
+  | "next_fix";
 export type MessageParams = Record<string, string | number | null | undefined>;
 
 type Template = string | readonly string[];
@@ -183,6 +187,17 @@ const TEMPLATES: Record<MessageCode, Record<Lang, Template>> = {
       "Moving the whole day to another date removes the conflict.",
     ],
   },
+  fix_swap_day_multi: {
+    // 여러 날 일정: 그날 일정만 옮긴다. 날짜("1월 20일(수)")는 ㄹ받침이라 "로"지만, 값에 따라 {to}의 받침으로 고른다.
+    ko: [
+      "그날 일정을 {from}에서 {to}으로/로 옮기면 충돌이 없습니다.",
+      "그날 일정을 다른 날로 옮기면 충돌이 없습니다.",
+    ],
+    en: [
+      "Moving that day's plan from {from} to {to} removes the conflict.",
+      "Moving that day's plan to another date removes the conflict.",
+    ],
+  },
   fix_replace_place: {
     // 표의 "{to}(…)로"는 받침이 있으면 틀리므로 {to}의 받침으로 으로/로를 고른다.
     ko: [
@@ -287,6 +302,25 @@ function particleFor(word: string, p: Particle): string {
 
 const HANGUL_RE = /[가-힣]/;
 const PLACE_KEYS = new Set(["place", "from", "to"]);
+const SLOT_LANG_RE = /\(([a-z]+)\)$/i;
+
+// 시간제 관람 회차("15:40(ja), 16:00(en), 16:20(ko)")에서 요청 lang 회차를 앞에 두고 나머지는 기존 순서를 유지한다.
+function orderSlots(s: string, lang: Lang): string {
+  const items = s
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (items.length <= 1) return s;
+  const preferred: string[] = [];
+  const rest: string[] = [];
+  for (const item of items) {
+    const m = SLOT_LANG_RE.exec(item);
+    if (m && m[1].toLowerCase() === lang) preferred.push(item);
+    else rest.push(item);
+  }
+  if (preferred.length === 0) return s;
+  return [...preferred, ...rest].join(", ");
+}
 
 // 영어 문장의 장소 이름: data/places.json에서 한글 이름이 같은 항목의 첫 영문 이름. 없으면 원래 이름 그대로.
 function englishPlaceName(name: string): string {
@@ -315,12 +349,13 @@ function formatValue(
     return undefined;
   if (key === "weekday" && s in WEEKDAY_NAME[lang])
     return WEEKDAY_NAME[lang][s as Weekday];
+  const out = key === "slots" ? orderSlots(s, lang) : s;
   if (lang === "en") {
-    if (PLACE_KEYS.has(key) && HANGUL_RE.test(s)) return englishPlaceName(s);
+    if (PLACE_KEYS.has(key) && HANGUL_RE.test(out)) return englishPlaceName(out);
     // 엔진이 넘기는 "09:00~17:00"을 영어 표기 "09:00–17:00"로
-    return s.replace(/(\d{1,2}:\d{2}) ?~ ?(\d{1,2}:\d{2})/g, "$1–$2");
+    return out.replace(/(\d{1,2}:\d{2}) ?~ ?(\d{1,2}:\d{2})/g, "$1–$2");
   }
-  return s;
+  return out;
 }
 
 const KEY_RE = /\{(\w+)(?::[^}]*)?\}/g;

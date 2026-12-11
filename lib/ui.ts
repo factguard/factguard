@@ -60,6 +60,37 @@ export const VERDICT_ORDER: TimeVerdict[] = [
   "unknown",
 ];
 
+// 화면용 표시 종류. 판정(time.verdict)은 그대로 두고, 거리·지역(unknown + street)만 "확인 필요"와 따로 보인다.
+// 사용자가 확인할 것이 없는 곳이라 "확인 필요"로 세지 않는다. API의 summary는 바꾸지 않는다.
+export type DisplayKind = TimeVerdict | "area";
+
+export const AREA_UI: VerdictUi = {
+  label: "거리·지역",
+  dot: "bg-zinc-300",
+  text: "text-zinc-500",
+  row: "border-dashed border-zinc-300 bg-white",
+};
+
+export const DISPLAY_UI: Record<DisplayKind, VerdictUi> = { ...VERDICT_UI, area: AREA_UI };
+
+export function displayKind(seg: Pick<Segment, "time">): DisplayKind {
+  return seg.time.verdict === "unknown" && seg.time.reason === "street" ? "area" : seg.time.verdict;
+}
+
+export type SummaryItem = { kind: DisplayKind; count: number };
+
+/**
+ * 요약 줄: 구간을 다시 세어 "확인 필요"에서 거리·지역을 빼고, 1개 이상이면 맨 뒤에 "거리·지역 N"을 붙인다.
+ * 합계는 API summary 합계와 같다(나누기만 한다).
+ */
+export function summaryItems(segments: Pick<Segment, "time">[]): SummaryItem[] {
+  const counts: Record<DisplayKind, number> = { ok: 0, tight: 0, conflict: 0, unknown: 0, area: 0 };
+  for (const seg of segments) counts[displayKind(seg)]++;
+  const items: SummaryItem[] = VERDICT_ORDER.map((kind) => ({ kind, count: counts[kind] }));
+  if (counts.area > 0) items.push({ kind: "area", count: counts.area });
+  return items;
+}
+
 export const WEEKDAY_KO: Record<Weekday, string> = {
   mon: "월요일",
   tue: "화요일",
@@ -84,14 +115,21 @@ export function segmentTime(seg: Segment, baseDate?: string): string {
   return day + "시각 없음";
 }
 
+// 영어(라틴 문자)로 쓴 장소가 공식 장소에 연결되면 "경복궁 · Gyeongbokgung Palace"처럼 함께 보인다.
 export function segmentName(seg: Segment): string {
-  return seg.place.name_ko ?? seg.place.query;
+  const { name_ko, query } = seg.place;
+  if (name_ko && query !== name_ko && /[A-Za-z]/.test(query)) return `${name_ko} · ${query}`;
+  return name_ko ?? query;
 }
 
+// M7: 체류를 비워 다음 일정 시각까지로 계산했으면(notes stay_from_gap) "(다음 일정까지)".
 export function stayText(seg: Segment): string {
-  return (
-    `체류 ${seg.stay_min}분` + (seg.stay_src === "default" ? " (기본)" : "")
-  );
+  const how = seg.notes?.includes("stay_from_gap")
+    ? " (다음 일정까지)"
+    : seg.stay_src === "default"
+      ? " (기본)"
+      : "";
+  return `체류 ${seg.stay_min}분` + how;
 }
 
 // 앞 구간에서 이동. 첫 구간처럼 정보가 없으면 null.
@@ -198,6 +236,7 @@ const NOTE_KO: Record<string, string> = {
   tight_slack: "이동 뒤 여유가 기준보다 적습니다",
   license_open: "서울시 식품 인허가 데이터상 영업 중",
   license_closed: "서울시 식품 인허가 데이터에 폐업으로 등록되어 있습니다",
+  stay_from_gap: "다음 일정 시각까지 머무는 것으로 계산했습니다",
 };
 
 export function noteText(code: string): string | null {

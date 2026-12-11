@@ -21,7 +21,8 @@
     "names": [
       "창덕궁",
       "Changdeokgung",
-      "Changdeokgung Palace"
+      "Changdeokgung Palace",
+      "Changdeok Palace"
     ],
     "group": "palace",
     "lat": 37.578868,
@@ -35,7 +36,8 @@
     "names": [
       "창경궁",
       "Changgyeonggung",
-      "Changgyeonggung Palace"
+      "Changgyeonggung Palace",
+      "Changgyeong Palace"
     ],
     "group": "palace",
     "lat": 37.577625,
@@ -49,7 +51,8 @@
     "names": [
       "덕수궁",
       "Deoksugung",
-      "Deoksugung Palace"
+      "Deoksugung Palace",
+      "Deoksu Palace"
     ],
     "group": "palace",
     "lat": 37.565786,
@@ -63,7 +66,8 @@
     "names": [
       "경희궁",
       "Gyeonghuigung",
-      "Gyeonghuigung Palace"
+      "Gyeonghuigung Palace",
+      "Gyeonghui Palace"
     ],
     "group": "palace",
     "lat": 37.572176,
@@ -117,7 +121,11 @@
     "name_ko": "국립현대미술관 서울",
     "names": [
       "국립현대미술관 서울",
-      "MMCA Seoul"
+      "MMCA Seoul",
+      "MMCA",
+      "National Museum of Modern and Contemporary Art",
+      "National Museum of Modern and Contemporary Art Seoul",
+      "National Museum of Modern and Contemporary Art, Seoul"
     ],
     "group": "art",
     "lat": 37.578629,
@@ -160,8 +168,12 @@
       "남산서울타워",
       "N서울타워",
       "서울타워",
+      "남산타워",
       "N Seoul Tower",
-      "Namsan Tower"
+      "Namsan Tower",
+      "Namsan Seoul Tower",
+      "Namsan N Seoul Tower",
+      "Seoul Tower"
     ],
     "group": "landmark",
     "lat": 37.551121,
