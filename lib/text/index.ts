@@ -11,7 +11,11 @@ import { loadPlaces } from "@/lib/data";
 import type { Lang, ReasonCode, Weekday } from "@/lib/types";
 
 export type MessageCode =
-  ReasonCode | "fix_swap_day" | "fix_replace_place" | "next_fix";
+  | ReasonCode
+  | "fix_swap_day"
+  | "fix_swap_day_multi"
+  | "fix_replace_place"
+  | "next_fix";
 export type MessageParams = Record<string, string | number | null | undefined>;
 
 type Template = string | readonly string[];
@@ -181,6 +185,17 @@ const TEMPLATES: Record<MessageCode, Record<Lang, Template>> = {
     en: [
       "Moving the whole day to {date}[ ({weekday})] removes the conflict.",
       "Moving the whole day to another date removes the conflict.",
+    ],
+  },
+  fix_swap_day_multi: {
+    // 여러 날 일정: 그날 일정만 옮긴다. 날짜("1월 20일(수)")는 ㄹ받침이라 "로"지만, 값에 따라 {to}의 받침으로 고른다.
+    ko: [
+      "그날 일정을 {from}에서 {to}으로/로 옮기면 충돌이 없습니다.",
+      "그날 일정을 다른 날로 옮기면 충돌이 없습니다.",
+    ],
+    en: [
+      "Moving that day's plan from {from} to {to} removes the conflict.",
+      "Moving that day's plan to another date removes the conflict.",
     ],
   },
   fix_replace_place: {

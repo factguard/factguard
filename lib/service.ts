@@ -730,8 +730,8 @@ function buildFixWhy(
   if (plan.strategy === "swap_day") {
     if (fromDate) {
       return renderMessageFn(
-        "fix_swap_day",
-        { date: `${shortDate(fromDate, lang)} → ${shortDate(plan.date, lang)}` },
+        "fix_swap_day_multi",
+        { from: shortDate(fromDate, lang), to: shortDate(plan.date, lang) },
         lang,
       );
     }
