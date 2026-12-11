@@ -4,11 +4,8 @@
 import { writeFileSync } from "node:fs";
 
 const URL_BASE = "https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo";
-const MONTHS = [
-  [2026, 12],
-  [2027, 1],
-  [2027, 2],
-];
+// 2026-12 ~ 2027-12. 키 없이 손으로 채운 data/holidays.json(2027년 월력요항 기준)과 같은 범위다.
+const MONTHS = [[2026, 12], ...Array.from({ length: 12 }, (_, i) => [2027, i + 1])];
 const OUT = "data/holidays.json";
 
 const key = process.env.DATA_GO_KR_KEY;
