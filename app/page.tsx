@@ -6,7 +6,7 @@ import InputPanel from "@/components/InputPanel";
 import Timeline from "@/components/Timeline";
 import { buildFixBody, fix, verify, type VerifyBody } from "@/lib/api";
 import type { FixCandidate, Stop, VerifyResult } from "@/lib/types";
-import { fixedViewTitle, stopsFromResult } from "@/lib/ui";
+import { RULES_LINE, fixedViewTitle, stopsFromResult } from "@/lib/ui";
 
 type State =
   | { status: "idle" }
@@ -192,6 +192,11 @@ export default function Home() {
             />
           )}
         </section>
+
+        {/* 판정 기준(시연 중 질문에 바로 답하도록 항상 보인다) */}
+        <footer className="border-t border-zinc-200 pt-4 text-base text-zinc-600">
+          {RULES_LINE}
+        </footer>
       </main>
     </div>
   );

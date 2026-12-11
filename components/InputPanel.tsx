@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Stop } from "@/lib/types";
 import { buildVerifyBody, type VerifyBody } from "@/lib/api";
 import { LIMITS } from "@/lib/engine/config";
-import { SAMPLES, stopsToText } from "@/lib/samples";
+import { INJECTION_SAMPLE, SAMPLES, stopsToText } from "@/lib/samples";
 
 const DEFAULT_DATE = "2026-12-14";
 
@@ -31,6 +31,12 @@ export default function InputPanel({ busy, onSubmit }: Props) {
     setDate(s.date);
   }
 
+  function pickInjection() {
+    setStops(null);
+    setText(INJECTION_SAMPLE.text);
+    setDate(INJECTION_SAMPLE.date);
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
@@ -52,9 +58,18 @@ export default function InputPanel({ busy, onSubmit }: Props) {
             disabled={busy}
             className="rounded-lg border border-zinc-400 px-4 py-2 hover:bg-zinc-100 disabled:opacity-50"
           >
-            {s.id} · {s.label}
+            {s.label}
           </button>
         ))}
+        {/* 글 입력칸을 I-02 문장으로 채우기만 한다. 검사는 [검사]를 눌러야 한다. */}
+        <button
+          type="button"
+          onClick={pickInjection}
+          disabled={busy}
+          className="rounded-lg border border-dashed border-red-500 px-4 py-2 text-red-800 hover:bg-red-50 disabled:opacity-50"
+        >
+          {INJECTION_SAMPLE.label}
+        </button>
       </div>
 
       <label className="flex flex-col gap-2">
