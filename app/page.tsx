@@ -1,7 +1,8 @@
 "use client";
 
-import { useReducer } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import InputPanel from "@/components/InputPanel";
+import Timeline from "@/components/Timeline";
 import { verify, type VerifyBody } from "@/lib/api";
 import type { VerifyResult } from "@/lib/types";
 
@@ -29,6 +30,14 @@ function reducer(_state: State, action: Action): State {
 
 export default function Home() {
   const [state, dispatch] = useReducer(reducer, { status: "idle" });
+  const resultRef = useRef<HTMLElement>(null);
+
+  // 결과가 나오면 결과 영역을 화면 위로 올려 4구간이 한 화면에 보이게 한다.
+  useEffect(() => {
+    if (state.status === "done") {
+      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [state]);
 
   async function run(body: VerifyBody) {
     dispatch({ type: "start" });
@@ -56,7 +65,11 @@ export default function Home() {
 
         <InputPanel busy={state.status === "loading"} onSubmit={run} />
 
-        <section aria-live="polite" className="flex flex-col gap-3">
+        <section
+          ref={resultRef}
+          aria-live="polite"
+          className="flex scroll-mt-4 flex-col gap-3"
+        >
           {state.status === "idle" && (
             <p className="text-zinc-600">
               예시를 고르거나 일정을 붙여 넣고 [검사]를 누르세요.
@@ -85,20 +98,7 @@ export default function Home() {
             </div>
           )}
 
-          {state.status === "done" && (
-            <>
-              <p className="font-semibold">
-                {state.result.date} 결과 · 가능 {state.result.summary.ok} ·
-                빠듯함 {state.result.summary.tight} · 충돌{" "}
-                {state.result.summary.conflict} · 확인 필요{" "}
-                {state.result.summary.unknown}
-              </p>
-              {/* P2에서 타임라인으로 바꾼다. 지금은 응답을 그대로 보여 준다. */}
-              <pre className="overflow-x-auto rounded-xl bg-zinc-100 p-4 text-lg leading-relaxed">
-                {JSON.stringify(state.result, null, 2)}
-              </pre>
-            </>
-          )}
+          {state.status === "done" && <Timeline result={state.result} />}
         </section>
       </main>
     </div>
