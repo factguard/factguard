@@ -77,7 +77,17 @@ export default function Home() {
           )}
 
           {state.status === "loading" && (
-            <p>공식 데이터와 대조하는 중입니다…</p>
+            <div role="status" className="flex flex-col gap-2">
+              <p>공식 데이터와 대조하는 중입니다…</p>
+              {/* 구간 자리 회색 막대 4개 */}
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  aria-hidden="true"
+                  className="h-16 animate-pulse rounded-r-xl border-l-8 border-zinc-300 bg-zinc-200"
+                />
+              ))}
+            </div>
           )}
 
           {state.status === "error" && (
