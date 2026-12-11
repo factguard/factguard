@@ -194,3 +194,40 @@ describe("판정 문장은 P3(lib/text)로 만든다", () => {
     expect(en.disclaimer).toBe(DISCLAIMER.en);
   });
 });
+
+describe("A3(verifyDay) + P3(lib/text) 통합 연결", () => {
+  it("예시 1번 월요일 일정을 실제 verifyDay와 renderMessage로 판정한다", async () => {
+    const stops: Stop[] = [
+      { place: "창덕궁", start: "10:00", stay_min: 120 },
+      { place: "인사동", start: "12:30" },
+      { place: "경복궁", start: "15:40", stay_min: 90 },
+      { place: "광화문 마켓", start: "19:00" },
+    ];
+
+    const res = await verify(
+      { stops, date: "2026-12-14", client: "web", lang: "ko" },
+      {
+        getPlace: async (cid) => ({
+          place: makeOfficial(cid, cid, "2026-12-06T18:40:00.000Z"),
+          mode: "snapshot",
+        }),
+        logVerdicts: () => {},
+      },
+    );
+
+    expect(res.segments.map((s) => s.time.verdict)).toEqual([
+      "conflict",
+      "unknown",
+      "tight",
+      "ok",
+    ]);
+    expect(res.summary).toEqual({ ok: 1, tight: 1, conflict: 1, unknown: 1 });
+    expect(res.segments[0].message).toBe("창덕궁은 월요일 정기 휴무입니다.");
+    expect(res.segments[1].time.reason).toBe("street");
+    expect(res.segments[2].time.reason).toBe("cut_by_close");
+    expect(res.segments[3].time.reason).toBe("ok_event");
+    expect(res.next).toContain("suggest_fix");
+    expect(res.mode).toBe("snapshot");
+    expect(res.data_as_of).toBe("2026-12-06");
+  });
+});
