@@ -1,0 +1,227 @@
+[
+  {
+    "key": "gyeongbokgung",
+    "cid": "KOP000072",
+    "name_ko": "경복궁",
+    "names": [
+      "경복궁",
+      "Gyeongbokgung",
+      "Gyeongbokgung Palace",
+      "Gyeongbok Palace"
+    ],
+    "group": "palace",
+    "lat": 37.579617,
+    "lng": 126.977041,
+    "gu": "종로구"
+  },
+  {
+    "key": "changdeokgung",
+    "cid": "KOP000295",
+    "name_ko": "창덕궁",
+    "names": [
+      "창덕궁",
+      "Changdeokgung",
+      "Changdeokgung Palace"
+    ],
+    "group": "palace",
+    "lat": 37.578868,
+    "lng": 126.989712,
+    "gu": "종로구"
+  },
+  {
+    "key": "changgyeonggung",
+    "cid": "KOP000297",
+    "name_ko": "창경궁",
+    "names": [
+      "창경궁",
+      "Changgyeonggung",
+      "Changgyeonggung Palace"
+    ],
+    "group": "palace",
+    "lat": 37.577625,
+    "lng": 126.993842,
+    "gu": "종로구"
+  },
+  {
+    "key": "deoksugung",
+    "cid": "KOP002046",
+    "name_ko": "덕수궁",
+    "names": [
+      "덕수궁",
+      "Deoksugung",
+      "Deoksugung Palace"
+    ],
+    "group": "palace",
+    "lat": 37.565786,
+    "lng": 126.975081,
+    "gu": "중구"
+  },
+  {
+    "key": "gyeonghuigung",
+    "cid": "KOP001159",
+    "name_ko": "경희궁",
+    "names": [
+      "경희궁",
+      "Gyeonghuigung",
+      "Gyeonghuigung Palace"
+    ],
+    "group": "palace",
+    "lat": 37.572176,
+    "lng": 126.968001,
+    "gu": "종로구"
+  },
+  {
+    "key": "jongmyo",
+    "cid": "KOP000507",
+    "name_ko": "종묘",
+    "names": [
+      "종묘",
+      "Jongmyo",
+      "Jongmyo Shrine"
+    ],
+    "group": "palace",
+    "lat": 37.573382,
+    "lng": 126.99303,
+    "gu": "종로구"
+  },
+  {
+    "key": "nmk",
+    "cid": "KOP000433",
+    "name_ko": "국립중앙박물관",
+    "names": [
+      "국립중앙박물관",
+      "National Museum of Korea"
+    ],
+    "group": "museum",
+    "lat": 37.523038,
+    "lng": 126.982235,
+    "gu": "용산구"
+  },
+  {
+    "key": "nfm",
+    "cid": "KOP001644",
+    "name_ko": "국립민속박물관",
+    "names": [
+      "국립민속박물관",
+      "National Folk Museum",
+      "National Folk Museum of Korea"
+    ],
+    "group": "museum",
+    "lat": 37.579483,
+    "lng": 126.978762,
+    "gu": "종로구"
+  },
+  {
+    "key": "mmca_seoul",
+    "cid": "KOP011658",
+    "name_ko": "국립현대미술관 서울",
+    "names": [
+      "국립현대미술관 서울",
+      "MMCA Seoul"
+    ],
+    "group": "art",
+    "lat": 37.578629,
+    "lng": 126.980089,
+    "gu": "종로구"
+  },
+  {
+    "key": "seoul_history",
+    "cid": "KOP002722",
+    "name_ko": "서울역사박물관",
+    "names": [
+      "서울역사박물관",
+      "Seoul Museum of History"
+    ],
+    "group": "museum",
+    "lat": 37.5705,
+    "lng": 126.970374,
+    "gu": "종로구"
+  },
+  {
+    "key": "bukchon",
+    "cid": "KOP000261",
+    "name_ko": "북촌한옥마을",
+    "names": [
+      "북촌한옥마을",
+      "북촌",
+      "Bukchon",
+      "Bukchon Hanok Village"
+    ],
+    "group": "landmark",
+    "lat": 37.57907,
+    "lng": 126.986428,
+    "gu": "종로구"
+  },
+  {
+    "key": "namsan_tower",
+    "cid": "KOP000036",
+    "name_ko": "남산서울타워",
+    "names": [
+      "남산서울타워",
+      "N서울타워",
+      "서울타워",
+      "N Seoul Tower",
+      "Namsan Tower"
+    ],
+    "group": "landmark",
+    "lat": 37.551121,
+    "lng": 126.987869,
+    "gu": "용산구"
+  },
+  {
+    "key": "ddp",
+    "cid": "KOP024679",
+    "name_ko": "동대문디자인플라자 (DDP)",
+    "names": [
+      "동대문디자인플라자",
+      "DDP",
+      "Dongdaemun Design Plaza"
+    ],
+    "group": "landmark",
+    "lat": 37.566813,
+    "lng": 127.009626,
+    "gu": "중구"
+  },
+  {
+    "key": "gwangjang",
+    "cid": "KOP000286",
+    "name_ko": "광장시장",
+    "names": [
+      "광장시장",
+      "Gwangjang Market"
+    ],
+    "group": "market",
+    "lat": 37.570057,
+    "lng": 126.99895,
+    "gu": "종로구"
+  },
+  {
+    "key": "gwanghwamun_market",
+    "cid": "KOP0rc1ic",
+    "name_ko": "2026 광화문 마켓",
+    "names": [
+      "광화문 마켓",
+      "2026 광화문 마켓",
+      "Gwanghwamun Market",
+      "Gwanghwamun Christmas Market"
+    ],
+    "group": "event",
+    "lat": 37.572195,
+    "lng": 126.97601,
+    "gu": "종로구"
+  },
+  {
+    "key": "insadong",
+    "cid": null,
+    "name_ko": "인사동",
+    "names": [
+      "인사동",
+      "Insadong"
+    ],
+    "group": "street",
+    "lat": 37.574467,
+    "lng": 126.983554,
+    "gu": "종로구",
+    "note": "서울관광 MCP에 인사동 단일 항목이 없어 좌표는 KOP032734(안녕인사동, 서울 종로구 인사동길 49 (관훈동))를 대표점으로 씀"
+  }
+]
