@@ -19,3 +19,4 @@
 | 2026-12-12 03:59 | M5 | 통과 | 고치기를 충돌 구간의 그날 기준으로(그날 stops만 recheck, 다른 날 날짜 제외, 계획 stops에 날짜 기록), 3일 일정 /api/fix 실측 swap 1/19→1/20·replace 경복궁→창덕궁 |
 | 2026-12-12 04:22 | 거리·지역 표시 | 통과 | unknown+street를 화면에서 거리·지역으로 구분(줄·요약·날짜별 요약·고치기 다시 검사), API summary는 그대로 |
 | 2026-12-12 04:36 | M5 문구 | 통과 | 여러 날 고치기 swap 문구를 fix_swap_day_multi("그날 일정을 {from}에서 {to}로")로, 하루 일정은 그대로 |
+| 2026-12-12 04:43 | 영어 검색 | 통과 | searchPlaces language 옵션, detailSchema langCids, getKoCid(ENP→KOP, 캐시, 실패 null). 실측 ENP021278→KOP021278 롯데월드타워 |

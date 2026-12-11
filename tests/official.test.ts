@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NotFoundError, __test, callSeoulTool, getPlace } from "@/lib/official/seoul";
+import { NotFoundError, __test, callSeoulTool, getKoCid, getPlace, searchPlaces } from "@/lib/official/seoul";
 import { TIMEOUT_MS } from "@/lib/engine/config";
 
 // docs/ref/detail-gyeongbokgung.json 모양을 줄인 것. description은 버려져야 한다.
@@ -112,5 +112,78 @@ describe("lib/official/seoul", () => {
     expect(second.mode).toBe("cache");
     expect(second.place).toEqual(first.place);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 요청 본문의 params.arguments를 꺼낸다
+function argsOf(fetchMock: ReturnType<typeof vi.fn>, call = 0): Record<string, unknown> {
+  const init = fetchMock.mock.calls[call][1] as RequestInit;
+  return JSON.parse(String(init.body)).params.arguments;
+}
+
+describe("lib/official/seoul — 영어 검색과 langCids.ko", () => {
+  const enDetail = { ...detail, id: "ENP021278", title: "Gyeongbokgung Palace", langCids: { ko: "KOP021278", en: "ENP021278" } };
+
+  it("searchPlaces에 language:'en'을 주면 arguments에 language가 들어간다", async () => {
+    const fetchMock = vi.fn(async () => sse({ results: [], status: "ok" }));
+    vi.stubGlobal("fetch", fetchMock);
+    await searchPlaces("attraction", "Gyeongbokgung", { language: "en" });
+    expect(argsOf(fetchMock)).toEqual({ category_group: "attraction", keyword: "Gyeongbokgung", language: "en" });
+  });
+
+  it("language를 안 주면 language 키 자체가 없다", async () => {
+    const fetchMock = vi.fn(async () => sse({ results: [], status: "ok" }));
+    vi.stubGlobal("fetch", fetchMock);
+    await searchPlaces("attraction", "경복궁");
+    await searchPlaces("attraction", "경복궁", { start_date: "2026-12-14" });
+    expect(argsOf(fetchMock, 0)).not.toHaveProperty("language");
+    expect(argsOf(fetchMock, 1)).not.toHaveProperty("language");
+  });
+
+  it("getKoCid('KOP000072')는 호출 없이 그대로", async () => {
+    const fetchMock = vi.fn(async () => sse({ results: detail, status: "ok" }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await getKoCid("KOP000072")).toBe("KOP000072");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("getKoCid('ENP021278')는 langCids.ko를 돌려주고, 두 번째는 캐시(fetch 1회)", async () => {
+    const fetchMock = vi.fn(async () => sse({ results: enDetail, status: "ok" }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await getKoCid("ENP021278")).toBe("KOP021278");
+    expect(await getKoCid("ENP021278")).toBe("KOP021278");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(argsOf(fetchMock)).toEqual({ id: "ENP021278" });
+  });
+
+  it("__test.reset()이 getKoCid 캐시도 비운다", async () => {
+    const fetchMock = vi.fn(async () => sse({ results: enDetail, status: "ok" }));
+    vi.stubGlobal("fetch", fetchMock);
+    await getKoCid("ENP021278");
+    __test.reset();
+    await getKoCid("ENP021278");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("langCids가 없으면 null", async () => {
+    const { langCids: _drop, ...noLang } = enDetail;
+    void _drop;
+    vi.stubGlobal("fetch", vi.fn(async () => sse({ results: noLang, status: "ok" })));
+    expect(await getKoCid("ENP021278")).toBeNull();
+  });
+
+  it("langCids에 ko가 없으면 null", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse({ results: { ...enDetail, langCids: { en: "ENP021278" } }, status: "ok" })));
+    expect(await getKoCid("ENP021278")).toBeNull();
+  });
+
+  it("upstream 실패(HTTP 500)면 던지지 않고 null", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("err", { status: 500 })));
+    await expect(getKoCid("ENP021278")).resolves.toBeNull();
+  });
+
+  it("없는 cid(status empty)도 null", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse({ results: null, status: "empty" })));
+    await expect(getKoCid("ENP999999")).resolves.toBeNull();
   });
 });
