@@ -1,6 +1,17 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { isOpenByName, ServiceError, verify, type VerifyDeps, type VerifyDayInput } from "@/lib/service";
-import type { EngineSegment, Linked, OfficialPlace, Stop } from "@/lib/types";
+import {
+  isOpenByName,
+  ServiceError,
+  suggestFix,
+  verify,
+  type VerifyDeps,
+  type VerifyDayInput,
+} from "@/lib/service";
+import { logVerdicts } from "@/lib/store/log";
+import type { EngineSegment, Linked, OfficialPlace, Stop, VerifyResult } from "@/lib/types";
 import { weekdayOf } from "@/lib/engine/checkOpen";
 
 function makeOfficial(cid: string, name_ko: string, fetched_at: string): OfficialPlace {
@@ -264,5 +275,127 @@ describe("lib/service isOpenByName()", () => {
     );
     expect(noTime.open).toBeNull();
     expect(noTime.reason).toBe("no_start_time");
+  });
+});
+
+describe("lib/service suggestFix()", () => {
+  it("S1 segment 0에서 화요일(12-15)을 거르고 swap_day(2026-12-16)와 replace_place(국립민속박물관)를 고른다", async () => {
+    const getPlaceSpy = vi.fn(async (cid: string) => ({
+      place: makeOfficial(cid, cid, "2026-12-06T18:40:00.000Z"),
+      mode: "snapshot" as const,
+    }));
+
+    const stops: Stop[] = [
+      { place: "창덕궁", start: "10:00", stay_min: 120 },
+      { place: "인사동", start: "12:30" },
+      { place: "경복궁", start: "15:40", stay_min: 90 },
+      { place: "광화문 마켓", start: "19:00" },
+    ];
+
+    const res = await suggestFix(
+      { stops, date: "2026-12-14", segment_idx: 0, lang: "ko" },
+      { getPlace: getPlaceSpy },
+    );
+
+    expect(res.candidates).toHaveLength(2);
+    const [swap, rep] = res.candidates;
+    expect(swap.strategy).toBe("swap_day");
+    expect(swap.date).toBe("2026-12-16");
+    expect(swap.recheck.summary.conflict).toBe(0);
+    expect(swap.why).toContain("2026-12-16");
+
+    expect(rep.strategy).toBe("replace_place");
+    expect(rep.stops[0].place).toBe("국립민속박물관");
+    expect(rep.recheck.summary.conflict).toBe(0);
+    expect(rep.why).toContain("국립민속박물관");
+
+    // 같은 요청 안에서 동일 cid는 한 번씩만 조회
+    const uniqueCids = new Set(getPlaceSpy.mock.calls.map(([cid]) => cid));
+    expect(getPlaceSpy).toHaveBeenCalledTimes(uniqueCids.size);
+  });
+});
+
+describe("lib/store/log logVerdicts()", () => {
+  it("var/verdicts.jsonl에 구간마다 한 줄씩 기록하고 match가 none일 때만 query를 40자로 남긴다", () => {
+    const origCwd = process.cwd();
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "factguard-log-"));
+    try {
+      // places.json을 복사해 key 조회도 함께 검증
+      fs.mkdirSync(path.join(tmpDir, "data"), { recursive: true });
+      fs.copyFileSync(
+        path.join(origCwd, "data", "places.json"),
+        path.join(tmpDir, "data", "places.json"),
+      );
+      process.chdir(tmpDir);
+
+      const longQuery = "가".repeat(55);
+      const mockResult: VerifyResult = {
+        date: "2026-12-14",
+        weekday: "mon",
+        data_as_of: "2026-12-06",
+        mode: "snapshot",
+        segments: [
+          {
+            idx: 0,
+            place: { query: "창덕궁", cid: "KOP000295", name_ko: "창덕궁", match: "alias" },
+            date: "2026-12-14",
+            weekday: "mon",
+            stay_min: 120,
+            stay_src: "given",
+            fact: { verdict: "mismatch", source: { cid: "KOP000295", label: "MCP", as_of: "2026-12-06" } },
+            time: { verdict: "conflict", reason: "closed_weekday" },
+            message: "창덕궁은 월요일 정기 휴무입니다.",
+            fix_hint: true,
+          },
+          {
+            idx: 1,
+            place: { query: longQuery, match: "none" },
+            date: "2026-12-14",
+            weekday: "mon",
+            stay_min: 60,
+            stay_src: "default",
+            fact: { verdict: "no_info", source: { label: "MCP", as_of: "2026-12-06" } },
+            time: { verdict: "unknown", reason: "not_linked" },
+            message: "찾지 못했습니다.",
+            fix_hint: false,
+          },
+        ],
+        summary: { ok: 0, tight: 0, conflict: 1, unknown: 1 },
+        extraction_warnings: [],
+        disclaimer: "안내",
+      };
+
+      logVerdicts(mockResult, "mcp");
+
+      const raw = fs.readFileSync(path.join(tmpDir, "var", "verdicts.jsonl"), "utf8").trim();
+      const lines = raw.split("\n").map((l) => JSON.parse(l));
+      expect(lines).toHaveLength(2);
+
+      expect(lines[0]).toMatchObject({
+        client: "mcp",
+        date: "2026-12-14",
+        cid: "KOP000295",
+        key: "changdeokgung",
+        verdict: "conflict",
+        reason: "closed_weekday",
+        fact: "mismatch",
+        query: null,
+      });
+      expect(typeof lines[0].ts).toBe("string");
+
+      expect(lines[1]).toMatchObject({
+        client: "mcp",
+        date: "2026-12-14",
+        cid: null,
+        key: null,
+        verdict: "unknown",
+        reason: "not_linked",
+        fact: "no_info",
+        query: "가".repeat(40),
+      });
+    } finally {
+      process.chdir(origCwd);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
