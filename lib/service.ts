@@ -198,6 +198,15 @@ function looksLikeArea(query: string): boolean {
   return q.length <= 2 || AREA_SUFFIX.test(q) || AREA_NAMES.has(q) || EN_AREA_SUFFIX.test(q);
 }
 
+// 「궁」「타워」로 끝나는 이름은 명소다. 인허가 조회에서는 빼되(looksLikeArea), 못 찾았다고 거리·지역으로 안내하지 않는다.
+const LANDMARK_SUFFIX = /(궁|타워)$/;
+
+/** 거리·지역(street)으로 판정할 이름: 지역 이름 목록에 있거나, 지역 모양이면서 명소 접미사로 끝나지 않는 이름. */
+function looksLikeStreet(query: string): boolean {
+  const q = normalizeName(query);
+  return AREA_NAMES.has(q) || (looksLikeArea(query) && !LANDMARK_SUFFIX.test(q));
+}
+
 function looksGeneric(query: string): boolean {
   const q = normalizeName(query);
   return GENERIC_NAMES.some((g) => q.startsWith(g));
@@ -218,7 +227,7 @@ async function linkWithRetry(linkFn: typeof linkPlace, query: string): Promise<L
 
 /** 공식 데이터에 없는(match none) 지명은 거리·지역으로 판정한다(not_linked 대신 street 이유). */
 function asStreetIfArea(linked: Linked, query: string): Linked {
-  if (linked.match !== "none" || linked.group || !looksLikeArea(query)) return linked;
+  if (linked.match !== "none" || linked.group || !looksLikeStreet(query)) return linked;
   return { ...linked, group: "street" };
 }
 
@@ -227,7 +236,7 @@ function asStreetIfArea(linked: Linked, query: string): Linked {
  * 예: 영어 검색의 Hongdae·Itaewon은 KOP cid로 바뀌지만 상세가 없어 판정할 자료가 없다.
  */
 function asStreetIfNoOfficial(linked: Linked, official: OfficialPlace | null, query: string): Linked {
-  if (linked.match !== "search" || official || linked.group || !looksLikeArea(query)) return linked;
+  if (linked.match !== "search" || official || linked.group || !looksLikeStreet(query)) return linked;
   return { ...linked, group: "street" };
 }
 
