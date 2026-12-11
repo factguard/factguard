@@ -84,7 +84,9 @@ export function registerTools(server: McpServer): void {
           .max(LIMITS.MAX_TEXT)
           .optional()
           .describe("Use only if you cannot structure the itinerary. Plain text, any language."),
-        date: DateZ,
+        date: DateZ.optional().describe(
+          "Visit date in Seoul time, YYYY-MM-DD. Optional when every stop has its own date (multi-day itinerary); each stop is then checked on its own date.",
+        ),
         prefs: PrefsZ.optional(),
         lang: LangZ,
       },
