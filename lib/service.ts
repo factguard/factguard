@@ -36,6 +36,7 @@ import type {
   Stop,
   TravelFn,
   VerifyResult,
+  Weekday,
 } from "@/lib/types";
 
 export type ErrorCode = ApiError["error"]["code"];
@@ -702,12 +703,38 @@ function changedSegmentRank(recheck: VerifyResult, segmentIdx: number): number {
   return 2;
 }
 
+const SHORT_WEEKDAY: Record<Lang, Record<Weekday, string>> = {
+  ko: { mon: "월", tue: "화", wed: "수", thu: "목", fri: "금", sat: "토", sun: "일" },
+  en: { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" },
+};
+const EN_MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "1월 19일(화)" / "Jan 19 (Tue)". 요일은 UTC로만 계산한다. */
+function shortDate(date: string, lang: Lang): string {
+  const m = Number(date.slice(5, 7));
+  const d = Number(date.slice(8, 10));
+  const wd = SHORT_WEEKDAY[lang][weekdayOf(date)];
+  return lang === "ko" ? `${m}월 ${d}일(${wd})` : `${EN_MONTH[m - 1]} ${d} (${wd})`;
+}
+
+/**
+ * fromDate: 여러 날 일정에서 옮기는 날(그날). 주면 "1월 19일(화) → 1월 20일(수)"처럼 그날 기준으로 쓴다.
+ * 없으면(하루 일정) 지금까지와 같다.
+ */
 function buildFixWhy(
   plan: FixPlan,
   lang: Lang,
   renderMessageFn: RenderMessageFn,
+  fromDate?: string,
 ): string {
   if (plan.strategy === "swap_day") {
+    if (fromDate) {
+      return renderMessageFn(
+        "fix_swap_day",
+        { date: `${shortDate(fromDate, lang)} → ${shortDate(plan.date, lang)}` },
+        lang,
+      );
+    }
     return renderMessageFn(
       "fix_swap_day",
       { date: plan.date, weekday: weekdayOf(plan.date) },
@@ -773,18 +800,34 @@ export async function suggestFix(
     return pending;
   };
 
-  const linked = await Promise.all(req.stops.map((s) => linkWithRetry(linkPlaceFn, s.place)));
+  // M5: 고치기는 충돌 구간의 "그날"만 기준으로 한다. stop.date가 없으면 req.date로 본다.
+  const dateOf = (s: Stop) => s.date ?? req.date;
+  const dayDate = dateOf(req.stops[req.segment_idx]);
+  const dayIdx = req.stops.flatMap((s, i) => (dateOf(s) === dayDate ? [i] : []));
+  const localIdx = dayIdx.indexOf(req.segment_idx);
+  const dayStops = dayIdx.map((i) => req.stops[i]);
+  const otherDates = [...new Set(req.stops.map(dateOf).filter((d) => d !== dayDate))];
+  // 여러 날이거나 그날 stop에 날짜가 적혀 있으면 계획의 stops에 날짜를 실제로 넣는다
+  // (verify는 stop.date ?? req.date를 쓰므로 plan.date만 바꾸면 날짜가 바뀌지 않는다).
+  // 날짜가 없는 하루 일정은 지금까지와 같다.
+  const multiDay = otherDates.length > 0;
+  const writeDates = multiDay || dayStops.some((s) => s.date !== undefined);
+
+  const linked = await Promise.all(dayStops.map((s) => linkWithRetry(linkPlaceFn, s.place)));
   const places = loadPlacesFn();
   const answers = loadAnswersFn();
 
   const plans = buildFixes({
-    stops: req.stops,
-    date: req.date,
-    segment_idx: req.segment_idx,
+    stops: dayStops,
+    date: dayDate,
+    segment_idx: localIdx,
     linked,
     places,
     answers,
-  });
+    excludeDates: otherDates,
+  }).map((plan): FixPlan =>
+    writeDates ? { ...plan, stops: plan.stops.map((s) => ({ ...s, date: plan.date })) } : plan,
+  );
 
   const recheckDeps: VerifyDeps = {
     ...deps,
@@ -821,17 +864,20 @@ export async function suggestFix(
       .filter((e) => e.plan.strategy === strategy)
       .sort((a, b) => {
         const rankDiff =
-          changedSegmentRank(a.recheck, req.segment_idx) -
-          changedSegmentRank(b.recheck, req.segment_idx);
+          changedSegmentRank(a.recheck, localIdx) -
+          changedSegmentRank(b.recheck, localIdx);
         return rankDiff !== 0 ? rankDiff : a.order - b.order;
       });
     const best = group[0];
     if (!best) continue;
+    // 응답 stops: 전체 일정에서 그날 구간만 계획으로 바꾼 목록(원래 순서). recheck는 그날 결과.
+    const stops = multiDay ? req.stops.map((s) => ({ ...s })) : best.plan.stops;
+    if (multiDay) dayIdx.forEach((orig, j) => (stops[orig] = best.plan.stops[j]));
     candidates.push({
       strategy: best.plan.strategy,
-      why: buildFixWhy(best.plan, lang, renderMessageFn),
+      why: buildFixWhy(best.plan, lang, renderMessageFn, multiDay ? dayDate : undefined),
       date: best.plan.date,
-      stops: best.plan.stops,
+      stops,
       recheck: best.recheck,
     });
   }

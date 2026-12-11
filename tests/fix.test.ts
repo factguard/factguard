@@ -274,3 +274,27 @@ describe("buildFixes — 그룹별 우선순위 및 경계 사례", () => {
     }
   });
 });
+
+describe("buildFixes — M5 swap 날짜에서 다른 날 제외", () => {
+  const stops: Stop[] = [{ place: "종묘", start: "10:00" }];
+  const base = { stops, segment_idx: 0, linked: [linkFromPlaces("종묘")], places, answers };
+  const swapDates = (excludeDates?: string[]) =>
+    buildFixes({ ...base, date: "2027-01-12", excludeDates })
+      .filter((p) => p.strategy === "swap_day")
+      .map((p) => p.date);
+
+  it("빼는 날짜가 없으면 지금처럼 +1~+6일", () => {
+    expect(swapDates()).toEqual(["2027-01-13", "2027-01-14", "2027-01-15", "2027-01-16", "2027-01-17", "2027-01-18"]);
+  });
+
+  it("다른 날로 쓰는 날짜를 건너뛰고 6개를 채운다(가까운 날 먼저)", () => {
+    expect(swapDates(["2027-01-13", "2027-01-15"])).toEqual([
+      "2027-01-14",
+      "2027-01-16",
+      "2027-01-17",
+      "2027-01-18",
+      "2027-01-19",
+      "2027-01-20",
+    ]);
+  });
+});
