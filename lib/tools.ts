@@ -1,8 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import fixMonday from "@/data/mock/fix-monday.json";
-import verifyMonday from "@/data/mock/verify-monday.json";
-import type { IsOpenResult, VerifyResult } from "@/lib/types";
+import { UpstreamError } from "@/lib/official/seoul";
+import { isOpenByName, ServiceError, verify } from "@/lib/service";
 
 const DateZ = z
   .string()
@@ -46,6 +45,25 @@ const READ_ONLY_ANNOTATIONS = {
   openWorldHint: true,
 } as const;
 
+function toolError(err: unknown): { isError: true; content: [{ type: "text"; text: string }] } {
+  if (err instanceof ServiceError) {
+    return {
+      isError: true,
+      content: [{ type: "text", text: `${err.code}: ${err.message}` }],
+    };
+  }
+  if (err instanceof UpstreamError) {
+    return {
+      isError: true,
+      content: [{ type: "text", text: "UPSTREAM: Failed to fetch official Seoul Tourism data." }],
+    };
+  }
+  return {
+    isError: true,
+    content: [{ type: "text", text: "INTERNAL: Failed to process request." }],
+  };
+}
+
 export function registerTools(server: McpServer): void {
   server.registerTool(
     "verify_itinerary",
@@ -70,9 +88,7 @@ export function registerTools(server: McpServer): void {
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ stops, itinerary_text, date, lang }) => {
-      const resolvedLang = lang ?? "en";
-      void resolvedLang;
+    async ({ stops, itinerary_text, date, prefs, lang }) => {
       console.log(`[mcp] verify_itinerary stops=${stops?.length ?? 0} date=${date}`);
 
       if (!stops?.length && !itinerary_text?.trim()) {
@@ -82,9 +98,21 @@ export function registerTools(server: McpServer): void {
         };
       }
 
-      return {
-        content: [{ type: "text", text: JSON.stringify(verifyMonday) }],
-      };
+      try {
+        const result = await verify({
+          stops,
+          text: itinerary_text,
+          date,
+          prefs,
+          lang: lang ?? "en",
+          client: "mcp",
+        });
+        return {
+          content: [{ type: "text", text: JSON.stringify(result) }],
+        };
+      } catch (err) {
+        return toolError(err);
+      }
     },
   );
 
@@ -106,22 +134,21 @@ export function registerTools(server: McpServer): void {
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ place, date, time, lang }) => {
-      const resolvedLang = lang ?? "en";
-      void resolvedLang;
       console.log(`[mcp] is_open place=${place} date=${date}${time ? ` time=${time}` : ""}`);
 
-      const mock = verifyMonday as VerifyResult;
-      const seg = mock.segments[0];
-      const result: IsOpenResult = {
-        open: seg.time.verdict === "conflict" ? false : seg.time.verdict === "unknown" ? null : true,
-        reason: seg.time.reason,
-        message: seg.message,
-        source: seg.fact.source,
-      };
-
-      return {
-        content: [{ type: "text", text: JSON.stringify(result) }],
-      };
+      try {
+        const result = await isOpenByName({
+          place,
+          date,
+          time,
+          lang: lang ?? "en",
+        });
+        return {
+          content: [{ type: "text", text: JSON.stringify(result) }],
+        };
+      } catch (err) {
+        return toolError(err);
+      }
     },
   );
 
@@ -147,13 +174,12 @@ export function registerTools(server: McpServer): void {
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ stops, date, segment_idx, lang }) => {
-      const resolvedLang = lang ?? "en";
-      void resolvedLang;
+    async ({ stops, date, segment_idx }) => {
       console.log(`[mcp] suggest_fix stops=${stops.length} date=${date} segment_idx=${segment_idx}`);
 
+      // A의 suggestFix(lib/fix) 구현 전까지 빈 후보 목록을 돌려준다.
       return {
-        content: [{ type: "text", text: JSON.stringify(fixMonday) }],
+        content: [{ type: "text", text: JSON.stringify({ candidates: [] }) }],
       };
     },
   );

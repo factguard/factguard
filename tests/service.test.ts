@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ServiceError, verify, type VerifyDeps, type VerifyDayInput } from "@/lib/service";
+import { isOpenByName, ServiceError, verify, type VerifyDeps, type VerifyDayInput } from "@/lib/service";
 import type { EngineSegment, Linked, OfficialPlace, Stop } from "@/lib/types";
 import { weekdayOf } from "@/lib/engine/checkOpen";
 
@@ -229,5 +229,40 @@ describe("A3(verifyDay) + P3(lib/text) 통합 연결", () => {
     expect(res.next).toContain("suggest_fix");
     expect(res.mode).toBe("snapshot");
     expect(res.data_as_of).toBe("2026-12-06");
+  });
+});
+
+describe("lib/service isOpenByName()", () => {
+  it("휴무일은 open: false, 운영 중인 시각은 open: true, 시각 없는 운영일은 open: null을 돌려준다", async () => {
+    const fakeDeps: VerifyDeps = {
+      getPlace: async (cid) => ({
+        place: makeOfficial(cid, cid, "2026-12-06T18:40:00.000Z"),
+        mode: "snapshot",
+      }),
+    };
+
+    const closed = await isOpenByName(
+      { place: "창덕궁", date: "2026-12-14", lang: "ko" },
+      fakeDeps,
+    );
+    expect(closed.open).toBe(false);
+    expect(closed.reason).toBe("closed_weekday");
+    expect(closed.message).toBe("창덕궁은 월요일 정기 휴무입니다.");
+    expect(closed.source?.cid).toBe("KOP000295");
+
+    const openNow = await isOpenByName(
+      { place: "경복궁", date: "2026-12-14", time: "11:00", lang: "en" },
+      fakeDeps,
+    );
+    expect(openNow.open).toBe(true);
+    expect(openNow.reason).toBe("ok_confirmed");
+    expect(openNow.hours_today).toEqual({ open: "09:00", close: "17:00", last_entry: "16:00" });
+
+    const noTime = await isOpenByName(
+      { place: "경복궁", date: "2026-12-14", lang: "ko" },
+      fakeDeps,
+    );
+    expect(noTime.open).toBeNull();
+    expect(noTime.reason).toBe("no_start_time");
   });
 });
