@@ -1,7 +1,6 @@
 // 장소 연결(F5): 일정에 적힌 장소 이름을 우리 장소 목록 또는 서울관광 공식 데이터의 콘텐츠에 붙인다.
 // "비슷한 이름"으로 붙이지 않는다. 틀린 장소에 붙으면 틀린 판정이 나오기 때문이다.
-import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { loadPlaces } from "@/lib/data";
 import { CACHE_TTL_MS } from "@/lib/engine/config";
 import {
   searchPlaces,
@@ -30,16 +29,15 @@ export function normalizeName(s: string): string {
 }
 
 // ---------- 장소 목록 ----------
-// F4(lib/data의 loadPlaces)가 develop에 들어오면 이 부분을 loadPlaces()로 바꾼다.
+// F4의 loadPlaces()로 읽는다. 파일이 바뀌지 않았으면 같은 배열을 돌려주므로,
+// 배열이 바뀔 때만 별칭 표를 다시 만든다.
 
 type Alias = { norm: string; place: PlaceEntry };
-let placesCache: { mtimeMs: number; aliases: Alias[] } | null = null;
+let aliasCache: { places: PlaceEntry[]; aliases: Alias[] } | null = null;
 
 function aliases(): Alias[] {
-  const file = join(process.cwd(), "data", "places.json");
-  const { mtimeMs } = statSync(file);
-  if (placesCache?.mtimeMs !== mtimeMs) {
-    const places = JSON.parse(readFileSync(file, "utf8")) as PlaceEntry[];
+  const places = loadPlaces();
+  if (aliasCache?.places !== places) {
     const list: Alias[] = [];
     for (const place of places) {
       for (const n of new Set([place.name_ko, ...place.names])) {
@@ -47,9 +45,9 @@ function aliases(): Alias[] {
         if (norm) list.push({ norm, place });
       }
     }
-    placesCache = { mtimeMs, aliases: list };
+    aliasCache = { places, aliases: list };
   }
-  return placesCache.aliases;
+  return aliasCache.aliases;
 }
 
 function fromPlace(query: string, p: PlaceEntry): Linked {
@@ -159,6 +157,6 @@ async function resolve(query: string): Promise<Linked> {
 export const __test = {
   reset() {
     cache.clear();
-    placesCache = null;
+    aliasCache = null;
   },
 };
