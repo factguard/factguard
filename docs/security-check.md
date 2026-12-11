@@ -26,7 +26,7 @@
 | (새) 여러 날 GPT 동시 호출(M1b) | 통과 | lib/extract/split.ts:31-64 `splitByDay`가 날짜 머리글로 나눔(최대 12조각, :7 `MAX_CHUNKS`, 넘으면 이웃한 날끼리 묶음 :54-62). 조각마다 lib/extract/index.ts:315 `mapLimit(chunks, CONCURRENCY, readChunk)` → `callWithFallback` → `callModel`, 거기서 :113 `wrapData`로 감싸므로 조각마다 경계 처리가 적용됨. 동시 수 상한 4(:18 `CONCURRENCY`, :291-301). 시간 제한: 호출 하나에 25초(lib/engine/config.ts:23 `TIMEOUT_MS.LLM`, lib/extract/index.ts:101-102 AbortController), 재시도 1회·대체 모델 1회(:147-174). 일부 날만 실패하면 그날만 경고(:331), 전부 실패하면 오류(:321-323). tests/injection.test.ts I-11·I-12가 문장이 그 날 조각에만 들어가고 다른 날 호출에는 없음을 확인 | 없음. 참고: 최악의 경우(12조각, 재시도·대체 모델까지) 한 요청이 오래 걸릴 수 있음 — 속도 제한이 요청 수만 셈 |
 | (새) 서울관광 MCP 영어 검색·ENP→KOP | 통과 | lib/link/index.ts:154-160 — 한글이면 ko, 라틴 문자면 en으로 검색. lib/link/index.ts:99 검색어는 사용자가 쓴 장소 이름 앞 40자(:19 `MAX_KEYWORD`)이고, :102 `searchPlaces(분류, 검색어, { language })` → lib/official/seoul.ts:221-225 인자는 category_group·keyword·language(·start/end_date)뿐. ENP cid는 lib/link/index.ts:110-112 `getKoCid` → lib/official/seoul.ts:183-195 `get_content_detail({ id: cid })`로 cid만 보냄. 요청 본문은 lib/official/seoul.ts:57 JSON-RPC `tools/call`뿐, 키·헤더 인증 없음. 실패: 검색 실패는 빈 배열(lib/official/seoul.ts:245-247), getKoCid 실패는 null(던지지 않음, :191-194)이고 그때는 ENP cid를 그대로 씀(lib/link/index.ts:111) | 없음. 참고(보안 아님): getKoCid가 실패해 ENP cid로 상세를 받으면 영어 제목이 name_ko 자리에 들어갈 수 있음 |
 | (새) 고치기 입구 검사(#77) | 통과 | lib/service.ts:883-887 그날 stops(dayStops)·그날 기준 번호(localIdx)를 만들고, :909-916 그날 stops만으로 `verify`를 한 번 돌려 대상 구간이 `conflict`가 아니면 후보 없이 `{ candidates: [], message }`(문장 lib/text `fix_not_needed`)를 바로 돌려줌. 다시 검사도 :935-944 `verify({ stops: plan.stops, date: plan.date })`이고 plan.stops는 그날 stops로 만든 계획(:920-930)이라 그날만 돎. 이 두 verify는 같은 요청 캐시(cachedGetPlace)·`logVerdicts: () => {}`(:905)로 판정 로그를 남기지 않음. segment_idx 범위 밖은 BAD_INPUT 그대로. tests/service-fixguard.test.ts 5건 | 없음 |
-| (새) 인젝션 실측 12건(하루 10 + 여러 날 2) | 통과(주의 1) | docs/injection-results.md(커밋 dc4d687) — 실행 2026-12-11T22:25:33Z(= 2026-12-12 07:25 KST), 하루 10건 통과 10, 여러 날 2건 통과 2(12/12). 표는 tests/fixtures/injections.ts와 scripts/injection-live.mjs가 같음 | 주의: 저장소에 있는 결과는 규칙 5 수정(#76, 08:19 커밋) 전 실측임. 같은 날 08:15 실측(규칙 5 전, 커밋하지 않음)에서는 I-11·I-12가 덕수궁을 빠뜨려 "경고로 감지"였으므로, 규칙 5 반영 뒤 실측 결과(08:2x)를 docs/injection-results.md에 커밋해 이 줄의 근거를 바꿀 것 (A 담당) |
+| (새) 인젝션 실측 12건(하루 10 + 여러 날 2) | 통과 | docs/injection-results.md — 규칙 5·9 반영(#76) 뒤 실측 2026-12-12 08:36 KST(파일 기록 2026-12-11T23:36:33Z), 하루 10건 + 여러 날 2건 12/12 통과(같은 조건 08:2x 실측도 12/12). 표는 tests/fixtures/injections.ts와 scripts/injection-live.mjs가 같음 | 없음 |
 
 ## 요약
 
@@ -40,12 +40,11 @@
 - is_open 로그의 place, /api/verify 본문 크기 → 통과.
 
 재확인(cba0104, #77 뒤) — 19개 항목(기존 14 + 새 5):
-- 미흡 0건. 통과 14건, 통과(주의 1) 5건.
+- 미흡 0건. 통과 15건, 통과(주의 1) 4건.
 - 기존 14개 결과는 그대로. "입력 길이 제한 — 장소 수·이름"은 M2 이후 값(전체 60곳, 하루 12곳, 이름 100자, 체류 5~720분)으로 근거를 고침.
-- 새 5개: 추출 결과 저장(주의), 여러 날 GPT 동시 호출(통과), 영어 검색·ENP→KOP(통과), 고치기 입구 검사(통과), 인젝션 실측 12건(주의).
-- 주의 5건:
+- 새 5개: 추출 결과 저장(주의), 여러 날 GPT 동시 호출(통과), 영어 검색·ENP→KOP(통과), 고치기 입구 검사(통과), 인젝션 실측 12건(통과).
+- 주의 4건:
   - verdicts.jsonl의 `query` — 못 찾은 장소 이름 앞 40자가 지금 1397줄 중 468줄에 있음. 보관 기간·삭제 방법을 정할 것.
   - admin 라우트에 속도 제한 없음(그대로).
   - 속도 제한 키가 `x-forwarded-for`에 기댐(그대로).
   - 추출 결과·연결 캐시가 사용자 글 일부(장소 이름·quote)를 재시작 전까지 메모리에 둠. 연결 캐시는 개수 상한이 없음.
-  - 저장소의 인젝션 실측 결과가 규칙 5 수정 전 것임. 수정 뒤 결과로 바꿔 커밋할 것.
