@@ -23,6 +23,7 @@ export function loadLicenseIndex(): LicenseIndex | null {
     cached =
       parsed &&
       typeof parsed.by_name === "object" &&
+      parsed.by_name !== null &&
       Array.isArray(parsed.open_names)
         ? parsed
         : null;
@@ -84,8 +85,16 @@ function familyOf(q: string, index: LicenseIndex): string | undefined {
   return undefined;
 }
 
+// JSON.parse로 읽은 by_name은 일반 객체라 "constructor"·"__proto__" 같은 이름이 상속 값으로 잡힌다.
+// 자기 속성이고 배열일 때만 기록으로 본다(아니면 /api/verify가 500이 났다).
+function rowsOf(index: LicenseIndex, key: string): LicenseRow[] {
+  if (!Object.hasOwn(index.by_name, key)) return [];
+  const rows = index.by_name[key];
+  return Array.isArray(rows) ? rows : [];
+}
+
 function exampleOf(key: string, index: LicenseIndex): string {
-  const rows = index.by_name[key] ?? [];
+  const rows = rowsOf(index, key);
   return (rows.find((r) => r.state === "open") ?? rows[0])?.name ?? key;
 }
 
@@ -128,7 +137,7 @@ export function lookupLicense(
   // 1)
   const q = normalizeName(query);
   if (!q) return { ...NONE };
-  const exact = index.by_name[q] ?? [];
+  const exact = rowsOf(index, q);
   const open = exact.filter((r) => r.state === "open");
   const closed = exact.filter((r) => r.state === "closed");
 
@@ -178,7 +187,7 @@ export function lookupLicense(
     };
   const loose = looseName(q);
   if (loose && loose !== q) {
-    const rows = index.by_name[loose] ?? [];
+    const rows = rowsOf(index, loose);
     const looseOpen = rows.filter((r) => r.state === "open");
     // 느슨한 이름으로는 영업만 인정한다(closed·ambiguous를 만들지 않는다)
     if (looseOpen.length)

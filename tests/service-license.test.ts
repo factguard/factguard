@@ -433,3 +433,30 @@ describe("L2 isOpenByName()", () => {
     expect(none.reason).toBe("not_linked");
   });
 });
+
+describe("L2 색인 이름이 Object 기본 속성과 같을 때", () => {
+  it("verify가 예외 없이 끝나고 그 구간은 L2 전과 같다", async () => {
+    const stops = [
+      { place: "경복궁", start: "10:00" },
+      { place: "카페 constructor" },
+      { place: "(맛집)__proto__" },
+    ];
+    const before = await verify(
+      { stops, date: DATE, client: "web" },
+      deps(null),
+    );
+    const after = await verify(
+      { stops, date: DATE, client: "web" },
+      deps(INDEX),
+    );
+    expect(after.segments).toEqual(before.segments);
+  });
+
+  it("isOpenByName도 예외 없이 not_linked", async () => {
+    const r = await isOpenByName(
+      { place: "카페 constructor", date: DATE },
+      deps(INDEX),
+    );
+    expect(r.reason).toBe("not_linked");
+  });
+});
