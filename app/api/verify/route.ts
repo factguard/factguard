@@ -29,7 +29,8 @@ const VerifyBodyZ = z.object({
   text: z.string().max(LIMITS.MAX_TEXT).optional(),
   itinerary_text: z.string().max(LIMITS.MAX_TEXT).optional(),
   stops: z.array(StopBodyZ).optional(),
-  date: z.string(),
+  // M3: 모든 장소에 date가 있으면 생략할 수 있다(없으면 서비스가 BAD_INPUT).
+  date: z.string().optional(),
   prefs: PrefsBodyZ.optional(),
   lang: z.enum(["ko", "en"]).optional(),
 });
