@@ -292,6 +292,7 @@ describe("P8 시연 다듬기", () => {
       ["S1", "월요일 일정(4색)"],
       ["S2", "화요일 경복궁"],
       ["S3", "밤 N서울타워"],
+      ["S4", "식당·카페"],
     ]);
   });
 
@@ -373,5 +374,71 @@ describe("X2 옵션 바", () => {
       segment_idx: 0,
       prefs: { buffer: "tight", walking: "more" },
     });
+  });
+});
+
+describe("L2 식당·카페(S4)와 인허가 근거", () => {
+  test("S4는 부록 E 그대로", async () => {
+    const { SAMPLES } = await import("@/lib/samples");
+    expect(SAMPLES.find((x) => x.id === "S4")).toEqual({
+      id: "S4",
+      label: "식당·카페",
+      date: "2026-12-14",
+      stops: [
+        { place: "토속촌삼계탕", start: "12:00" },
+        { place: "스타벅스 광화문D타워점", start: "14:00" },
+        { place: "런던베이글뮤지엄 안국", start: "15:30" },
+      ],
+    });
+  });
+
+  test("인허가 notes도 화면 문장으로", () => {
+    expect(noteText("license_open")).toBe(
+      "서울시 식품 인허가 데이터상 영업 중",
+    );
+    expect(noteText("license_closed")).toBe(
+      "서울시 식품 인허가 데이터에 폐업으로 등록되어 있습니다",
+    );
+  });
+
+  test("인허가 출처 구간의 근거: 공식 값·출처·기준일, 데이터 주소는 '자료 페이지'", () => {
+    const seg: Segment = {
+      ...cdg,
+      place: {
+        query: "스타벅스 광화문D타워점",
+        name_ko: "스타벅스 광화문D타워점",
+        match: "license",
+      },
+      fact: {
+        verdict: "mismatch",
+        official: "인허가: 폐업 2025-09-01 · 종로구 종로3길 17",
+        source: {
+          label: "서울 열린데이터광장 식품 인허가 정보",
+          url: "https://data.seoul.go.kr/dataList/OA-16095/S/1/datasetView.do",
+          as_of: "2026-12-10",
+        },
+      },
+      time: { verdict: "conflict", reason: "license_closed" },
+      fix_hint: false,
+    };
+    expect(evidenceItems(seg)).toEqual(
+      expect.arrayContaining([
+        {
+          label: "공식 값",
+          value: "인허가: 폐업 2025-09-01 · 종로구 종로3길 17",
+        },
+        { label: "출처", value: "서울 열린데이터광장 식품 인허가 정보" },
+        { label: "기준일", value: "2026-12-10" },
+        {
+          label: "자료 페이지",
+          value: "data.seoul.go.kr",
+          href: "https://data.seoul.go.kr/dataList/OA-16095/S/1/datasetView.do",
+        },
+      ]),
+    );
+    expect(evidenceItems(seg).map((i) => i.label)).not.toContain("콘텐츠 번호");
+    expect(evidenceSummary(seg)).toBe(
+      "인허가: 폐업 2025-09-01 · 종로구 종로3길 17 · 2026-12-10",
+    );
   });
 });

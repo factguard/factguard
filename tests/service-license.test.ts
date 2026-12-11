@@ -1,0 +1,435 @@
+import { describe, expect, it } from "vitest";
+import { normalizeName } from "@/lib/license";
+import { isOpenByName, verify, type VerifyDeps } from "@/lib/service";
+import type {
+  LicenseIndex,
+  LicenseRow,
+  Linked,
+  OfficialPlace,
+  PlaceEntry,
+} from "@/lib/types";
+
+// L2: verify()·isOpenByName()에 L1 인허가 조회를 끼운다. linkPlace·getPlace·색인은 가짜, 판정 엔진은 진짜.
+// 아래 기록은 12/10 실제 자료의 모양을 본뜬 테스트 값이다.
+const ROWS: LicenseRow[] = [
+  {
+    name: "스타벅스 광화문D타워점",
+    gu: "종로구",
+    road: "종로3길 17",
+    state: "closed",
+    closed: "2025-09-01",
+    permitted: "2015-08-25",
+    kind: "rest",
+    lat: 37.571069,
+    lng: 126.978929,
+  },
+  {
+    name: "을지면옥",
+    gu: "종로구",
+    road: "삼일대로30길 12",
+    state: "open",
+    permitted: "1985-04-15",
+    kind: "general",
+    lat: 37.57366,
+    lng: 126.988613,
+  },
+  {
+    name: "명동교자",
+    gu: "중구",
+    road: "명동10길 29",
+    state: "open",
+    kind: "general",
+    lat: 37.5625,
+    lng: 126.9856,
+  },
+  {
+    name: "명동교자",
+    gu: "서초구",
+    road: "서초대로 1",
+    state: "open",
+    kind: "general",
+    lat: 37.4919,
+    lng: 127.0076,
+  },
+  {
+    name: "토속촌삼계탕",
+    gu: "종로구",
+    road: "자하문로5길 5",
+    state: "closed",
+    closed: "2024-01-01",
+    permitted: "2000-01-01",
+    kind: "general",
+  },
+];
+
+function makeIndex(rows: LicenseRow[]): LicenseIndex {
+  const by_name: Record<string, LicenseRow[]> = {};
+  const open = new Set<string>();
+  for (const r of rows) {
+    const k = normalizeName(r.name);
+    (by_name[k] ??= []).push(r);
+    if (r.state === "open") open.add(k);
+  }
+  return {
+    built_at: "2026-12-12T00:00:00.000Z",
+    data_date: "2026-12-10",
+    closed_since: "2022-01-01",
+    counts: {},
+    by_name,
+    open_names: [...open].sort(),
+  };
+}
+const INDEX = makeIndex(ROWS);
+
+// 공식 데이터에 있는 장소(별칭 연결). 좌표가 있어 이동시간이 계산된다.
+const KNOWN: Record<string, Linked> = {
+  경복궁: {
+    query: "경복궁",
+    key: "gyeongbokgung",
+    cid: "C1",
+    name_ko: "경복궁",
+    match: "alias",
+    group: "palace",
+    lat: 37.5796,
+    lng: 126.977,
+  },
+  덕수궁: {
+    query: "덕수궁",
+    key: "deoksugung",
+    cid: "C2",
+    name_ko: "덕수궁",
+    match: "alias",
+    group: "palace",
+    lat: 37.5658,
+    lng: 126.9751,
+  },
+  // 서울관광 MCP의 식당 분류로 찾은 곳(정답표 없음)
+  토속촌삼계탕: {
+    query: "토속촌삼계탕",
+    cid: "R1",
+    name_ko: "토속촌삼계탕",
+    match: "search",
+    category: "restaurant",
+    lat: 37.5779,
+    lng: 126.9717,
+  },
+};
+
+function official(cid: string, name: string): OfficialPlace {
+  return {
+    cid,
+    name_ko: name,
+    hours_raw: cid === "R1" ? "10:00-22:00" : "09:00~18:00",
+    closed_raw: null,
+    business_raw: null,
+    lat: 37.57,
+    lng: 126.97,
+    address:
+      cid === "C2"
+        ? "서울특별시 중구 세종대로 99"
+        : "서울특별시 종로구 사직로 161",
+    fetched_at: "2026-12-10T00:00:00.000Z",
+  };
+}
+
+const PLACES: PlaceEntry[] = [
+  {
+    key: "gyeongbokgung",
+    cid: "C1",
+    name_ko: "경복궁",
+    names: ["경복궁"],
+    group: "palace",
+    gu: "종로구",
+  },
+];
+
+function deps(
+  index: LicenseIndex | null,
+  extra: Partial<VerifyDeps> = {},
+): VerifyDeps {
+  return {
+    linkPlace: async (q) => KNOWN[q] ?? { query: q, match: "none" },
+    getPlace: async (cid) => ({ place: official(cid, cid), mode: "live" }),
+    loadPlaces: () => PLACES,
+    loadAnswers: () => [],
+    loadHolidays: () => [],
+    loadExceptions: () => [],
+    logVerdicts: () => {},
+    readSnapshotSavedAt: () => "2026-12-10",
+    loadLicenseIndex: () => index,
+    ...extra,
+  };
+}
+
+const DATE = "2026-12-14";
+
+describe("L2 verify()", () => {
+  it("색인이 없으면 결과가 그대로다", async () => {
+    const stops = [
+      { place: "경복궁", start: "10:00" },
+      { place: "스타벅스 광화문D타워점", start: "12:00" },
+    ];
+    const plain = await verify(
+      { stops, date: DATE, client: "web" },
+      deps(null),
+    );
+    expect(plain.segments[1].time).toEqual({
+      verdict: "unknown",
+      reason: "not_linked",
+    });
+    expect(plain.segments[1].place.match).toBe("none");
+  });
+
+  it("not_linked 구간이 license_closed로 바뀌고 summary.conflict가 1 늘어난다", async () => {
+    const stops = [
+      { place: "경복궁", start: "10:00" },
+      { place: "스타벅스 광화문D타워점", start: "12:00" },
+    ];
+    const before = await verify(
+      { stops, date: DATE, client: "web" },
+      deps(null),
+    );
+    const after = await verify(
+      { stops, date: DATE, client: "web" },
+      deps(INDEX),
+    );
+    const seg = after.segments[1];
+    expect(seg.time).toEqual({ verdict: "conflict", reason: "license_closed" });
+    expect(seg.fix_hint).toBe(false);
+    expect(seg.fact.verdict).toBe("mismatch");
+    expect(seg.fact.official).toBe(
+      "인허가: 폐업 2025-09-01 · 종로구 종로3길 17",
+    );
+    expect(seg.fact.source).toEqual({
+      label: "서울 열린데이터광장 식품 인허가 정보",
+      url: "https://data.seoul.go.kr/dataList/OA-16095/S/1/datasetView.do",
+      as_of: "2026-12-10",
+    });
+    expect(seg.message).toContain("폐업");
+    expect(seg.message).toContain("2025-09-01");
+    expect(after.summary.conflict).toBe(before.summary.conflict + 1);
+    // license_closed는 고치기 대상이 아니라 다음 단계 안내(next)에 들어가지 않는다
+    expect(after.next).toBe(before.next);
+  });
+
+  it("인허가 좌표가 들어가면 다음 구간의 travel_from_prev.min이 null이 아니다", async () => {
+    const stops = [
+      { place: "경복궁", start: "10:00", stay_min: 90 },
+      { place: "을지면옥", start: "12:00" },
+      { place: "덕수궁", start: "14:00" },
+    ];
+    const before = await verify(
+      { stops, date: DATE, client: "web" },
+      deps(null),
+    );
+    expect(before.segments[2].travel_from_prev?.min ?? null).toBeNull();
+
+    const after = await verify(
+      { stops, date: DATE, client: "web" },
+      deps(INDEX),
+    );
+    expect(after.segments[1].place).toMatchObject({
+      match: "license",
+      name_ko: "을지면옥",
+    });
+    expect(after.segments[1].time).toEqual({
+      verdict: "unknown",
+      reason: "license_open",
+    });
+    expect(after.segments[1].travel_from_prev?.min).not.toBeNull();
+    expect(after.segments[2].travel_from_prev?.min).not.toBeNull();
+    expect(after.segments[1].fact.source?.url).toContain("OA-16094");
+  });
+
+  it("구 힌트: 일정 속 다른 장소의 구로 같은 이름 여러 곳 중 하나를 고른다", async () => {
+    // 경복궁(종로구) + 덕수궁(official.address 중구) → 힌트 [종로구, 중구] → 명동교자 중구 1곳
+    const stops = [
+      { place: "경복궁" },
+      { place: "덕수궁" },
+      { place: "명동교자" },
+    ];
+    const r = await verify({ stops, date: DATE, client: "web" }, deps(INDEX));
+    expect(r.segments[2].place.match).toBe("license");
+    expect(r.segments[2].fact.official).toBe("인허가: 영업 중 · 중구");
+
+    // 힌트가 없으면 지점을 정하지 않아 연결은 none 그대로, 판정만 license_open
+    const alone = await verify(
+      { stops: [{ place: "명동교자" }], date: DATE, client: "web" },
+      deps(INDEX),
+    );
+    expect(alone.segments[0].place.match).toBe("none");
+    expect(alone.segments[0].time.reason).toBe("license_open");
+    expect(alone.segments[0].fact.official).toBe(
+      "인허가: 영업 중 · 같은 이름 2곳",
+    );
+  });
+
+  it("서울관광 MCP의 식당(search·restaurant)도 인허가를 본다", async () => {
+    const r = await verify(
+      {
+        stops: [{ place: "토속촌삼계탕", start: "12:00" }],
+        date: DATE,
+        client: "web",
+      },
+      deps(INDEX),
+    );
+    expect(r.segments[0].place.match).toBe("search");
+    expect(r.segments[0].time).toEqual({
+      verdict: "conflict",
+      reason: "license_closed",
+    });
+
+    const open = makeIndex([{ ...ROWS[4], state: "open", closed: undefined }]);
+    const r2 = await verify(
+      {
+        stops: [{ place: "토속촌삼계탕", start: "12:00" }],
+        date: DATE,
+        client: "web",
+      },
+      deps(open),
+    );
+    expect(r2.segments[0].time.reason).not.toMatch(/^license_/);
+    expect(r2.segments[0].notes).toContain("license_open");
+    // 판정이 바뀌지 않은 구간은 서울관광 출처 그대로
+    expect(r2.segments[0].fact.source?.label).toBe("서울관광재단 서울관광 MCP");
+  });
+
+  it("영문 이름·없는 이름은 그대로(확인 필요)", async () => {
+    const r = await verify(
+      {
+        stops: [{ place: "Hidden Garden Cafe" }, { place: "없는집" }],
+        date: DATE,
+        client: "web",
+      },
+      deps(INDEX),
+    );
+    const plain = await verify(
+      {
+        stops: [{ place: "Hidden Garden Cafe" }, { place: "없는집" }],
+        date: DATE,
+        client: "web",
+      },
+      deps(null),
+    );
+    expect(r.segments).toEqual(plain.segments);
+    expect(r.segments[0].time.reason).toBe("not_linked");
+  });
+});
+
+describe("L2 동네·지명은 인허가로 보지 않는다", () => {
+  // 실제 색인에는 "명동"이라는 가게(영업)와 "홍대…", "이태원…"으로 시작하는 가게가 있다.
+  const areaIndex = makeIndex([
+    ...ROWS,
+    {
+      name: "명동",
+      gu: "중구",
+      road: "명동길 1",
+      state: "open",
+      kind: "general",
+      lat: 37.56,
+      lng: 126.98,
+    },
+    {
+      name: "홍대24시스파 스넥",
+      gu: "마포구",
+      road: "어울마당로 1",
+      state: "open",
+      kind: "rest",
+    },
+    {
+      name: "이태원교집합",
+      gu: "용산구",
+      road: "이태원로 1",
+      state: "open",
+      kind: "general",
+    },
+    {
+      name: "서울역",
+      gu: "중구",
+      road: "한강대로 405",
+      state: "closed",
+      closed: "2023-01-01",
+      permitted: "2010-01-01",
+      kind: "general",
+    },
+    {
+      name: "광장시장 빈대떡",
+      gu: "종로구",
+      road: "창경궁로 88",
+      state: "open",
+      kind: "general",
+    },
+  ]);
+
+  it.each([
+    "명동",
+    "홍대",
+    "이태원",
+    "서울역",
+    "광장시장",
+    "가로수길",
+    "강남구",
+  ])("%s → L2 전과 같다", async (place) => {
+    const before = await verify(
+      { stops: [{ place }], date: DATE, client: "web" },
+      deps(null),
+    );
+    const after = await verify(
+      { stops: [{ place }], date: DATE, client: "web" },
+      deps(areaIndex),
+    );
+    expect(after.segments).toEqual(before.segments);
+  });
+
+  it("is_open도 같다", async () => {
+    const r = await isOpenByName(
+      { place: "명동", date: DATE },
+      deps(areaIndex),
+    );
+    expect(r.reason).toBe("not_linked");
+  });
+
+  it("가게 이름은 그대로 본다(명동교자, 을지면옥)", async () => {
+    const r = await verify(
+      {
+        stops: [
+          { place: "명동교자", start: "12:00" },
+          { place: "을지면옥", start: "14:00" },
+        ],
+        date: DATE,
+        client: "web",
+      },
+      deps(areaIndex),
+    );
+    expect(r.segments.map((s) => s.time.reason)).toEqual([
+      "license_open",
+      "license_open",
+    ]);
+  });
+});
+
+describe("L2 isOpenByName()", () => {
+  it("폐업 등록 → open false, license_closed, 인허가 출처", async () => {
+    const r = await isOpenByName(
+      { place: "스타벅스 광화문D타워점", date: DATE },
+      deps(INDEX),
+    );
+    expect(r.open).toBe(false);
+    expect(r.reason).toBe("license_closed");
+    expect(r.message).toContain("폐업");
+    expect(r.source?.label).toBe("서울 열린데이터광장 식품 인허가 정보");
+  });
+
+  it("영업 등록 → open null(운영시간 모름), license_open / 색인이 없으면 not_linked", async () => {
+    const r = await isOpenByName(
+      { place: "을지면옥", date: DATE },
+      deps(INDEX),
+    );
+    expect(r).toMatchObject({ open: null, reason: "license_open" });
+    const none = await isOpenByName(
+      { place: "을지면옥", date: DATE },
+      deps(null),
+    );
+    expect(none.reason).toBe("not_linked");
+  });
+});

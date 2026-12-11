@@ -117,6 +117,8 @@ const NOTE_KO: Record<string, string> = {
   travel_unknown: "앞 구간 이동시간을 몰라 계획 시각으로 판정",
   stale_official: "서울관광 공식 정보가 90일 넘게 수정되지 않았습니다",
   tight_slack: "이동 뒤 여유가 기준보다 적습니다",
+  license_open: "서울시 식품 인허가 데이터상 영업 중",
+  license_closed: "서울시 식품 인허가 데이터에 폐업으로 등록되어 있습니다",
 };
 
 export function noteText(code: string): string | null {
@@ -163,7 +165,14 @@ export function evidenceItems(seg: Segment): EvidenceItem[] {
     src?.label ? { label: "출처", value: src.label } : null,
     contentId(seg) ? { label: "콘텐츠 번호", value: contentId(seg)! } : null,
     src?.as_of ? { label: "기준일", value: src.as_of } : null,
-    href ? { label: "공식 누리집", value: new URL(href).host, href } : null,
+    // 서울관광 콘텐츠가 있으면 그 장소의 누리집, 없으면(인허가 등) 데이터를 볼 수 있는 페이지
+    href
+      ? {
+          label: contentId(seg) ? "공식 누리집" : "자료 페이지",
+          value: new URL(href).host,
+          href,
+        }
+      : null,
     seg.arrive_est ? { label: "도착 예상", value: seg.arrive_est } : null,
     seg.visit_start ? { label: "관람 시작", value: seg.visit_start } : null,
   ];
