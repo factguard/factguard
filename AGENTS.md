@@ -38,7 +38,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## 폴더와 담당 (다른 사람 폴더는 고치지 않는다)
 - lib/types.ts, lib/engine/config.ts   공용 — 혼자 바꾸지 않는다
 - lib/official/  서울관광 MCP 클라이언트·캐시·스냅샷 [A]
-- lib/engine/    판정(순수 함수) [A]      - lib/extract/  Gemini 일정 추출(LLM은 여기만) [A]      - lib/fix/  고치기 후보 [A]
+- lib/engine/    판정(순수 함수) [A]      - lib/extract/  OpenAI GPT 일정 추출(LLM은 여기만) [A]      - lib/fix/  고치기 후보 [A]
 - lib/license/   서울시 식품 인허가 색인 조회(식당·카페 영업·폐업 등록) [A]
 - lib/data/      JSON 로더 [F]            - lib/link/     장소 연결 [F]                          - lib/travel/  이동시간 추정 [F]
 - lib/service.ts 조립 [F]                 - lib/store/    임시 휴관 저장·판정 로그·보강 목록·속도 제한 [F]
