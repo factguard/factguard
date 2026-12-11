@@ -546,3 +546,28 @@ describe("M4 화면 날짜별 묶기", () => {
     expect(stopsFromResult(result).every((s) => !("date" in s))).toBe(true);
   });
 });
+
+describe("M7 다음 일정까지 체류", () => {
+  test("stay_from_gap이면 체류 뒤에 '(다음 일정까지)', 근거 메모 문장", () => {
+    const seg = {
+      ...insadong,
+      stay_min: 170,
+      stay_src: "default",
+      notes: ["stay_from_gap"],
+    } as Segment;
+    expect(stayText(seg)).toBe("체류 170분 (다음 일정까지)");
+    expect(noteText("stay_from_gap")).toBe(
+      "다음 일정 시각까지 머무는 것으로 계산했습니다",
+    );
+  });
+
+  test("메모가 없으면 지금처럼 '(기본)'", () => {
+    const seg = {
+      ...insadong,
+      stay_min: 60,
+      stay_src: "default",
+      notes: undefined,
+    } as Segment;
+    expect(stayText(seg)).toBe("체류 60분 (기본)");
+  });
+});
