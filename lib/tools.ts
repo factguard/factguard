@@ -1,17 +1,160 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import fixMonday from "@/data/mock/fix-monday.json";
+import verifyMonday from "@/data/mock/verify-monday.json";
+import type { IsOpenResult, VerifyResult } from "@/lib/types";
+
+const DateZ = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .describe("Visit date in Seoul time, YYYY-MM-DD, e.g. 2026-12-14");
+
+const TimeZ = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+const StopZ = z.object({
+  place: z
+    .string()
+    .min(1)
+    .max(100)
+    .describe("Place name as written, e.g. Gyeongbokgung or 경복궁"),
+  start: TimeZ.optional().describe("Planned arrival time HH:MM (24h)"),
+  stay_min: z
+    .number()
+    .int()
+    .min(5)
+    .max(720)
+    .optional()
+    .describe("Planned stay in minutes"),
+  date: DateZ.optional(),
+});
+
+const PrefsZ = z.object({
+  buffer: z
+    .enum(["tight", "normal", "relaxed"])
+    .optional()
+    .describe("tight = no margin, normal = 10 min, relaxed = 20 min"),
+  walking: z
+    .enum(["more", "normal", "less"])
+    .optional()
+    .describe("more = walk up to 2 km, normal = 1.2 km, less = 0.6 km before taking transit"),
+});
+
+const LangZ = z.enum(["en", "ko"]).optional();
+
+const READ_ONLY_ANNOTATIONS = {
+  readOnlyHint: true,
+  openWorldHint: true,
+} as const;
 
 export function registerTools(server: McpServer): void {
   server.registerTool(
-    "ping",
+    "verify_itinerary",
     {
-      description: "MCP 연결 확인용 시험 도구",
+      description:
+        "Use before presenting any Seoul itinerary with dates. Checks closures, opening hours, last entry, guided-only days, event dates and travel time against official Seoul Tourism data. Returns a verdict per stop (ok / tight / conflict / unknown) with the official content ID and data date. If any stop is conflict, call suggest_fix next.",
       inputSchema: {
-        text: z.string().max(20),
+        stops: z
+          .array(StopZ)
+          .min(1)
+          .max(12)
+          .optional()
+          .describe("Preferred. The itinerary as structured stops in visiting order."),
+        itinerary_text: z
+          .string()
+          .max(8000)
+          .optional()
+          .describe("Use only if you cannot structure the itinerary. Plain text, any language."),
+        date: DateZ,
+        prefs: PrefsZ.optional(),
+        lang: LangZ,
       },
+      annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ text }) => ({
-      content: [{ type: "text", text: `pong ${text}` }],
-    }),
+    async ({ stops, itinerary_text, date, lang }) => {
+      const resolvedLang = lang ?? "en";
+      void resolvedLang;
+      console.log(`[mcp] verify_itinerary stops=${stops?.length ?? 0} date=${date}`);
+
+      if (!stops?.length && !itinerary_text?.trim()) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Provide stops or itinerary_text." }],
+        };
+      }
+
+      return {
+        content: [{ type: "text", text: JSON.stringify(verifyMonday) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "is_open",
+    {
+      description:
+        "Use to check whether one Seoul attraction is open at a specific date and time. Returns open/closed, that day's hours and last entry, with the official source.",
+      inputSchema: {
+        place: z
+          .string()
+          .min(1)
+          .max(100)
+          .describe("Place name as written, e.g. Gyeongbokgung or 경복궁"),
+        date: DateZ,
+        time: TimeZ.optional().describe("Planned visit time HH:MM (24h)"),
+        lang: LangZ,
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ place, date, time, lang }) => {
+      const resolvedLang = lang ?? "en";
+      void resolvedLang;
+      console.log(`[mcp] is_open place=${place} date=${date}${time ? ` time=${time}` : ""}`);
+
+      const mock = verifyMonday as VerifyResult;
+      const seg = mock.segments[0];
+      const result: IsOpenResult = {
+        open: seg.time.verdict === "conflict" ? false : seg.time.verdict === "unknown" ? null : true,
+        reason: seg.time.reason,
+        message: seg.message,
+        source: seg.fact.source,
+      };
+
+      return {
+        content: [{ type: "text", text: JSON.stringify(result) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "suggest_fix",
+    {
+      description:
+        "Use after verify_itinerary returns a conflict. Returns up to 2 alternatives (move the day, or a nearby official attraction that is open), each already re-verified.",
+      inputSchema: {
+        stops: z
+          .array(StopZ)
+          .min(1)
+          .max(12)
+          .describe("The itinerary as structured stops in visiting order."),
+        date: DateZ,
+        segment_idx: z
+          .number()
+          .int()
+          .min(0)
+          .describe("Zero-based index of the conflicting stop"),
+        prefs: PrefsZ.optional(),
+        lang: LangZ,
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ stops, date, segment_idx, lang }) => {
+      const resolvedLang = lang ?? "en";
+      void resolvedLang;
+      console.log(`[mcp] suggest_fix stops=${stops.length} date=${date} segment_idx=${segment_idx}`);
+
+      return {
+        content: [{ type: "text", text: JSON.stringify(fixMonday) }],
+      };
+    },
   );
 }
