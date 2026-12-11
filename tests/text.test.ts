@@ -83,7 +83,7 @@ const EXPECTED: Record<MessageCode, { ko: string; en: string }> = {
     en: "Gyeongbokgung is open 09:00–17:00; 16:10 is outside those hours.",
   },
   guided_only: {
-    ko: "경복궁은 월요일에 해설사 동행 시간제 관람만 합니다. 다음 회차: 16:00(en), 16:20(ko).",
+    ko: "경복궁은 월요일에 해설사 동행 시간제 관람만 합니다. 다음 회차: 16:20(ko), 16:00(en).",
     en: "Gyeongbokgung allows guided tours only on Mondays. Next tours: 16:00(en), 16:20(ko).",
   },
   guided_no_slot: {
@@ -464,6 +464,69 @@ describe("영어 문장 다듬기 (MCP 기본 언어가 en)", () => {
     ).toBe("Within the event period (2026-12-11–2027-01-10); open 17:30–22:00 today.");
     expect(renderMessage("ok_confirmed", { hours: "09:00~17:00", last: "16:00" }, "ko")).toBe(
       "공식 정보로 확인됨: 오늘 09:00~17:00, 입장 마감 16:00.",
+    );
+  });
+});
+
+describe("시간제 관람 회차 정렬 (M8)", () => {
+  test("lang에 맞는 회차가 먼저 오고 나머지는 기존 순서를 유지한다", () => {
+    const slots = "15:40(ja), 16:00(en), 16:20(ko)";
+    expect(
+      renderMessage("guided_only", { place: "종묘", weekday: "thu", slots }, "en"),
+    ).toBe(
+      "Jongmyo allows guided tours only on Thursdays. Next tours: 16:00(en), 15:40(ja), 16:20(ko).",
+    );
+    expect(
+      renderMessage("guided_only", { place: "종묘", weekday: "thu", slots }, "ko"),
+    ).toBe(
+      "종묘는 목요일에 해설사 동행 시간제 관람만 합니다. 다음 회차: 16:20(ko), 15:40(ja), 16:00(en).",
+    );
+  });
+
+  test("en 요청 시 ko·zh 뒤에 있는 en 회차도 맨 앞으로 온다", () => {
+    const slots = "10:20(ko), 11:00(zh), 12:00(en)";
+    expect(
+      renderMessage("guided_only", { place: "종묘", weekday: "mon", slots }, "en"),
+    ).toBe(
+      "Jongmyo allows guided tours only on Mondays. Next tours: 12:00(en), 10:20(ko), 11:00(zh).",
+    );
+    expect(
+      renderMessage("guided_only", { place: "종묘", weekday: "mon", slots }, "ko"),
+    ).toBe(
+      "종묘는 월요일에 해설사 동행 시간제 관람만 합니다. 다음 회차: 10:20(ko), 11:00(zh), 12:00(en).",
+    );
+  });
+
+  test("요청 lang 회차가 없거나 하나뿐이면 순서를 바꾸지 않는다", () => {
+    expect(
+      renderMessage(
+        "guided_only",
+        { place: "종묘", weekday: "fri", slots: "15:40(ja), 16:00(en)" },
+        "ko",
+      ),
+    ).toBe(
+      "종묘는 금요일에 해설사 동행 시간제 관람만 합니다. 다음 회차: 15:40(ja), 16:00(en).",
+    );
+    expect(
+      renderMessage(
+        "guided_only",
+        { place: "종묘", weekday: "fri", slots: "16:20(ko)" },
+        "en",
+      ),
+    ).toBe(
+      "Jongmyo allows guided tours only on Fridays. Next tours: 16:20(ko).",
+    );
+  });
+
+  test("같은 언어 회차가 여럿이면 그 순서를 유지한 채 앞에 둔다", () => {
+    expect(
+      renderMessage(
+        "guided_only",
+        { place: "종묘", weekday: "mon", slots: "09:20(ko), 10:00(en), 10:20(ko), 12:00(en)" },
+        "en",
+      ),
+    ).toBe(
+      "Jongmyo allows guided tours only on Mondays. Next tours: 10:00(en), 12:00(en), 09:20(ko), 10:20(ko).",
     );
   });
 });
