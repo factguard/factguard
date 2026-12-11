@@ -62,7 +62,7 @@ export function verifyDay(input: VerifyDayInput): EngineSegment[] {
   const buffer = BUFFER_MIN[prefs?.buffer ?? "normal"];
 
   const segments: EngineSegment[] = [];
-  let prev: { coords: LatLng | null; departMin: number | null } | null = null;
+  let prev: { coords: LatLng | null; departMin: number | null; plannedMin: number | null; name: string } | null = null;
 
   // 구간 사이 이동시간을 먼저 구한다(M7: 체류를 정할 때 다음 구간까지의 이동이 필요). 호출 수는 그대로 구간 사이마다 한 번.
   const coordsList = items.map(coordsOf);
@@ -126,6 +126,17 @@ export function verifyDay(input: VerifyDayInput): EngineSegment[] {
       verdict = "conflict";
       reason = "late";
       params.late = -slack;
+      // 늦는 까닭이 이동이 아니라 일정 자체일 때는 문장을 바꾼다(D06·D07). 판정·이유 코드는 late 그대로.
+      // 순서 역전: 앞 일정의 계획 시각보다 이르다. 겹침: 앞 일정이 끝나기(출발) 전에 시작한다.
+      if (prev && plannedMin !== null && prev.plannedMin !== null && plannedMin < prev.plannedMin) {
+        notes.push("order_reversed");
+        params.from = prev.name;
+        params.from_start = toHHMM(prev.plannedMin);
+      } else if (prev && plannedMin !== null && prev.departMin !== null && prev.departMin > plannedMin) {
+        notes.push("overlap");
+        params.from = prev.name;
+        params.from_end = toHHMM(prev.departMin);
+      }
     } else if (slack !== null && slack < buffer) {
       if (open.verdict === "tight") {
         notes.push("tight_slack");
@@ -174,7 +185,12 @@ export function verifyDay(input: VerifyDayInput): EngineSegment[] {
 
     // 다음 구간의 출발 = (visit_start ?? planned_start ?? arrive_est) + 체류
     const startMin = open.visit_start ? toMin(open.visit_start) : (plannedMin ?? arriveEstMin);
-    prev = { coords, departMin: startMin !== null ? startMin + stay : null };
+    prev = {
+      coords,
+      departMin: startMin !== null ? startMin + stay : null,
+      plannedMin,
+      name: name_ko ?? stop.place,
+    };
   });
 
   return segments;
