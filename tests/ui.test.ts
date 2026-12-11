@@ -169,3 +169,50 @@ describe("P4 근거 펼침", () => {
     );
   });
 });
+
+describe("P5 실제 연결", () => {
+  test("[검사] 본문: 예시는 { stops, date }, 글은 { text, date }", async () => {
+    const { buildVerifyBody } = await import("@/lib/api");
+    const stops = [{ place: "창덕궁", start: "10:00" }];
+    expect(buildVerifyBody({ text: "1. 10:00 창덕궁", stops, date: "2026-12-14" })).toEqual({
+      stops,
+      date: "2026-12-14",
+    });
+    expect(buildVerifyBody({ text: "  10:00 창덕궁 2시간\n", stops: null, date: "2026-12-14" })).toEqual({
+      text: "10:00 창덕궁 2시간",
+      date: "2026-12-14",
+    });
+  });
+
+  test("구간 날짜가 결과 날짜와 다르면 시각 앞에 날짜를 붙인다(글에서 읽은 날짜)", () => {
+    const other: Segment = { ...cdg, date: "2026-12-16" };
+    expect(segmentTime(other, "2026-12-14")).toBe("12/16 10:00");
+    expect(segmentTime(cdg, "2026-12-14")).toBe("10:00");
+    expect(segmentTime(cdg)).toBe("10:00");
+  });
+
+  test("값이 빈 구간: 시각·출처·cid·도착 예상·notes가 없어도 깨지지 않는다", () => {
+    const bare: Segment = {
+      idx: 0,
+      place: { query: "어딘가 모르는 곳", match: "none" },
+      date: "2026-12-14",
+      weekday: "mon",
+      stay_min: 60,
+      stay_src: "default",
+      fact: { verdict: "no_info" },
+      time: { verdict: "unknown", reason: "not_linked" },
+      message: "'어딘가 모르는 곳'은 서울관광 공식 데이터에서 찾지 못했습니다. 방문 전 직접 확인하세요.",
+      fix_hint: false,
+    };
+    expect(segmentTime(bare, "2026-12-14")).toBe("시각 없음");
+    expect(segmentName(bare)).toBe("어딘가 모르는 곳");
+    expect(travelText(bare)).toBeNull();
+    expect(evidenceSummary(bare)).toBeNull();
+    expect(evidenceItems(bare)).toEqual([]);
+    expect(evidenceTitle(bare)).toBe("판정 근거");
+  });
+
+  test("A3가 남기는 tight_slack 메모도 문장으로 보인다", () => {
+    expect(noteText("tight_slack")).toBe("이동 뒤 여유가 기준보다 적습니다");
+  });
+});

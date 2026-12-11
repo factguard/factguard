@@ -10,7 +10,7 @@ export default function Timeline({ result }: { result: VerifyResult }) {
       <Warnings warnings={result.extraction_warnings} />
       <ol className="flex flex-col gap-2" aria-label="구간별 판정">
         {result.segments.map((s) => (
-          <SegmentRow key={s.idx} segment={s} />
+          <SegmentRow key={s.idx} segment={s} baseDate={result.date} />
         ))}
       </ol>
       <SourceNote disclaimer={result.disclaimer} />

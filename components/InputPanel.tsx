@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Stop } from "@/lib/types";
-import type { VerifyBody } from "@/lib/api";
+import { buildVerifyBody, type VerifyBody } from "@/lib/api";
 import { LIMITS } from "@/lib/engine/config";
 import { SAMPLES, stopsToText } from "@/lib/samples";
 
@@ -13,7 +13,7 @@ type Props = { busy: boolean; onSubmit: (body: VerifyBody) => void };
 export default function InputPanel({ busy, onSubmit }: Props) {
   const [text, setText] = useState("");
   const [date, setDate] = useState(DEFAULT_DATE);
-  // 예시를 고르면 stops를 그대로 보낸다. 사용자가 글을 고치면 글(itinerary_text)로 보낸다.
+  // 예시를 고르면 stops를 그대로 보낸다. 사용자가 글을 고치면 글(text)로 보낸다.
   const [stops, setStops] = useState<Stop[] | null>(null);
 
   const tooLong = text.length > LIMITS.MAX_TEXT;
@@ -34,7 +34,7 @@ export default function InputPanel({ busy, onSubmit }: Props) {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
-    onSubmit(stops ? { stops, date } : { itinerary_text: text, date });
+    onSubmit(buildVerifyBody({ text, stops, date }));
   }
 
   return (

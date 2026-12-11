@@ -13,7 +13,13 @@ import {
 } from "@/lib/ui";
 
 // 구간 한 줄. 색은 time.verdict 하나로만 정한다. 누르면 근거가 아래로 펼쳐진다.
-export default function SegmentRow({ segment }: { segment: Segment }) {
+export default function SegmentRow({
+  segment,
+  baseDate,
+}: {
+  segment: Segment;
+  baseDate?: string;
+}) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const ui = VERDICT_UI[segment.time.verdict];
@@ -33,15 +39,17 @@ export default function SegmentRow({ segment }: { segment: Segment }) {
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <StatusDot verdict={segment.time.verdict} />
           <span className="tabular-nums text-zinc-700">
-            {segmentTime(segment)}
+            {segmentTime(segment, baseDate)}
           </span>
-          <span className="font-semibold">{segmentName(segment)}</span>
+          <span className="break-words font-semibold">
+            {segmentName(segment)}
+          </span>
           <span className="text-zinc-600">{meta}</span>
           <span className="ml-auto text-zinc-600">
             {open ? "근거 접기 ▴" : "근거 보기 ▾"}
           </span>
         </span>
-        <span className="block">{segment.message}</span>
+        <span className="block break-words">{segment.message}</span>
       </button>
       {open && <EvidencePanel segment={segment} id={panelId} />}
     </li>
