@@ -1,24 +1,25 @@
 import fs from "node:fs";
 import path from "node:path";
-import { loadAnswers, loadExceptions, loadHolidays } from "@/lib/data";
+import { loadAnswers, loadExceptions, loadHolidays, loadPlaces } from "@/lib/data";
 import { checkOpen, weekdayOf } from "@/lib/engine/checkOpen";
 import { LIMITS } from "@/lib/engine/config";
 import { verifyDay, type VerifyDayInput } from "@/lib/engine/verifyDay";
+import { buildFixes, type FixPlan } from "@/lib/fix";
 import { linkPlace } from "@/lib/link";
 import { getPlace, type Mode } from "@/lib/official/seoul";
 import { logVerdicts } from "@/lib/store/log";
-import { DISCLAIMER, renderMessage } from "@/lib/text";
+import { DISCLAIMER, renderMessage, type MessageCode } from "@/lib/text";
 import { estimateTravel } from "@/lib/travel/estimate";
 import type {
   Answer,
   ApiError,
   DayItem,
   EngineSegment,
+  FixCandidate,
   IsOpenResult,
   Lang,
   OfficialPlace,
   Prefs,
-  ReasonCode,
   Segment,
   Source,
   Stop,
@@ -64,11 +65,20 @@ export type IsOpenRequest = {
   lang?: Lang;
 };
 
+export type SuggestFixRequest = {
+  stops: Stop[];
+  date: string;
+  segment_idx: number;
+  prefs?: Prefs;
+  lang?: Lang;
+  client?: "web" | "mcp";
+};
+
 export type { VerifyDayInput };
 
 export type VerifyDayFn = (input: VerifyDayInput) => EngineSegment[];
 
-export type MessageKey = ReasonCode | "next_fix" | "disclaimer";
+export type MessageKey = MessageCode | "disclaimer";
 
 export type RenderMessageFn = (
   key: MessageKey,
@@ -83,6 +93,7 @@ export type ExtractStopsFn = (
 export type VerifyDeps = {
   linkPlace?: typeof linkPlace;
   getPlace?: typeof getPlace;
+  loadPlaces?: typeof loadPlaces;
   loadAnswers?: typeof loadAnswers;
   loadHolidays?: typeof loadHolidays;
   loadExceptions?: typeof loadExceptions;
@@ -456,4 +467,148 @@ export async function isOpenByName(
     ...(checked.hours_today ? { hours_today: checked.hours_today } : {}),
     source,
   };
+}
+
+function changedSegmentRank(recheck: VerifyResult, segmentIdx: number): number {
+  const verdict = recheck.segments[segmentIdx]?.time.verdict;
+  if (verdict === "ok") return 0;
+  if (verdict === "tight") return 1;
+  return 2;
+}
+
+function buildFixWhy(
+  plan: FixPlan,
+  lang: Lang,
+  renderMessageFn: RenderMessageFn,
+): string {
+  if (plan.strategy === "swap_day") {
+    return renderMessageFn(
+      "fix_swap_day",
+      { date: plan.date, weekday: weekdayOf(plan.date) },
+      lang,
+    );
+  }
+  const params: Record<string, string | number> = {};
+  if (plan.changed.from) params.from = plan.changed.from;
+  if (plan.changed.to) params.to = plan.changed.to;
+  if (plan.changed.dist_km !== undefined) params.dist = plan.changed.dist_km;
+  return renderMessageFn("fix_replace_place", params, lang);
+}
+
+export async function suggestFix(
+  req: SuggestFixRequest,
+  deps: VerifyDeps = {},
+): Promise<{ candidates: FixCandidate[] }> {
+  if (!req || typeof req.date !== "string" || !isValidIsoDate(req.date)) {
+    throw new ServiceError("BAD_INPUT", "날짜(date)는 YYYY-MM-DD 형식이어야 합니다.");
+  }
+  if (req.lang !== undefined && req.lang !== "ko" && req.lang !== "en") {
+    throw new ServiceError("BAD_INPUT", "지원하지 않는 언어(lang)입니다.");
+  }
+  if (req.prefs !== undefined) {
+    const { buffer, walking } = req.prefs;
+    if (buffer !== undefined && !["tight", "normal", "relaxed"].includes(buffer)) {
+      throw new ServiceError("BAD_INPUT", "지원하지 않는 buffer 설정입니다.");
+    }
+    if (walking !== undefined && !["more", "normal", "less"].includes(walking)) {
+      throw new ServiceError("BAD_INPUT", "지원하지 않는 walking 설정입니다.");
+    }
+  }
+
+  validateStops(req.stops);
+
+  if (
+    !Number.isInteger(req.segment_idx) ||
+    req.segment_idx < 0 ||
+    req.segment_idx >= req.stops.length
+  ) {
+    throw new ServiceError(
+      "BAD_INPUT",
+      `segment_idx는 0~${req.stops.length - 1} 사이의 정수여야 합니다.`,
+    );
+  }
+
+  const lang: Lang = req.lang ?? "ko";
+  const client = req.client ?? "web";
+  const linkPlaceFn = deps.linkPlace ?? linkPlace;
+  const baseGetPlaceFn = deps.getPlace ?? getPlace;
+  const loadPlacesFn = deps.loadPlaces ?? loadPlaces;
+  const loadAnswersFn = deps.loadAnswers ?? loadAnswers;
+  const renderMessageFn = deps.renderMessage ?? p3RenderMessage;
+
+  // 같은 suggestFix 요청 안에서 동일 cid 조회를 캐시해 외부 호출이 늘지 않게 한다.
+  const reqPlaceCache = new Map<string, Promise<{ place: OfficialPlace; mode: Mode }>>();
+  const cachedGetPlace: typeof getPlace = (cid) => {
+    let pending = reqPlaceCache.get(cid);
+    if (!pending) {
+      pending = baseGetPlaceFn(cid);
+      reqPlaceCache.set(cid, pending);
+    }
+    return pending;
+  };
+
+  const linked = await Promise.all(req.stops.map((s) => linkPlaceFn(s.place)));
+  const places = loadPlacesFn();
+  const answers = loadAnswersFn();
+
+  const plans = buildFixes({
+    stops: req.stops,
+    date: req.date,
+    segment_idx: req.segment_idx,
+    linked,
+    places,
+    answers,
+  });
+
+  const recheckDeps: VerifyDeps = {
+    ...deps,
+    linkPlace: linkPlaceFn,
+    getPlace: cachedGetPlace,
+    loadPlaces: loadPlacesFn,
+    loadAnswers: () => answers,
+    renderMessage: renderMessageFn,
+    logVerdicts: () => {},
+  };
+
+  const evaluated: { plan: FixPlan; recheck: VerifyResult; order: number }[] = [];
+  for (let i = 0; i < plans.length; i++) {
+    const plan = plans[i];
+    const recheck = await verify(
+      {
+        stops: plan.stops,
+        date: plan.date,
+        prefs: req.prefs,
+        lang,
+        client,
+      },
+      recheckDeps,
+    );
+    if (recheck.summary.conflict === 0) {
+      evaluated.push({ plan, recheck, order: i });
+    }
+  }
+
+  const candidates: FixCandidate[] = [];
+  const strategies: FixPlan["strategy"][] = ["swap_day", "replace_place"];
+  for (const strategy of strategies) {
+    const group = evaluated
+      .filter((e) => e.plan.strategy === strategy)
+      .sort((a, b) => {
+        const rankDiff =
+          changedSegmentRank(a.recheck, req.segment_idx) -
+          changedSegmentRank(b.recheck, req.segment_idx);
+        return rankDiff !== 0 ? rankDiff : a.order - b.order;
+      });
+    const best = group[0];
+    if (!best) continue;
+    candidates.push({
+      strategy: best.plan.strategy,
+      why: buildFixWhy(best.plan, lang, renderMessageFn),
+      date: best.plan.date,
+      stops: best.plan.stops,
+      recheck: best.recheck,
+    });
+  }
+
+  return { candidates };
 }
