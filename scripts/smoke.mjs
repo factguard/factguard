@@ -323,6 +323,50 @@ async function main() {
     }
   }
 
+  // ⑧ L2 식당·카페 인허가: S4 → reason [no_hours, license_closed, license_open], verdict [unknown, conflict, unknown]
+  // 서버가 license_* reason을 하나도 돌려주지 않으면(색인 data/license/index.json이 없는 PC) 건너뛴다.
+  try {
+    const s4 = {
+      date: "2026-12-14",
+      stops: [
+        { place: "토속촌삼계탕", start: "12:00" },
+        { place: "스타벅스 광화문D타워점", start: "14:00" },
+        { place: "런던베이글뮤지엄 안국", start: "15:30" },
+      ],
+    };
+    const { res, json, ms } = await postVerify(s4);
+    const segs = Array.isArray(json?.segments) ? json.segments : [];
+    const reasons = segs.map((s) => s.time?.reason);
+    const verdicts = segs.map((s) => s.time?.verdict);
+    if (res.ok && !reasons.some((r) => String(r).startsWith("license_"))) {
+      rows.push({
+        check: "license S4",
+        status: "SKIP",
+        ms,
+        warn: "",
+        detail: "색인 없음(license_* 없음) — 건너뜀",
+      });
+    } else {
+      const ok =
+        res.ok &&
+        arrEqual(reasons, ["no_hours", "license_closed", "license_open"]) &&
+        arrEqual(verdicts, ["unknown", "conflict", "unknown"]);
+      record(
+        "license S4",
+        ok,
+        ms,
+        `HTTP ${res.status} [${reasons.join(", ")}] / [${verdicts.join(", ")}]`,
+      );
+    }
+  } catch (err) {
+    record(
+      "license S4",
+      false,
+      0,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
   // ⑤ 표 출력
   console.log(`\nSmoke target: ${BASE_URL}`);
   const col = (s, w) => String(s).padEnd(w);

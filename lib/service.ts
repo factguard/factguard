@@ -5,6 +5,12 @@ import { checkOpen, weekdayOf } from "@/lib/engine/checkOpen";
 import { LIMITS } from "@/lib/engine/config";
 import { verifyDay, type VerifyDayInput } from "@/lib/engine/verifyDay";
 import { buildFixes, type FixPlan } from "@/lib/fix";
+import {
+  applyLicense,
+  loadLicenseIndex,
+  lookupLicense,
+  normalizeName,
+} from "@/lib/license";
 import { linkPlace } from "@/lib/link";
 import { getPlace, type Mode } from "@/lib/official/seoul";
 import { logVerdicts } from "@/lib/store/log";
@@ -18,7 +24,12 @@ import type {
   FixCandidate,
   IsOpenResult,
   Lang,
+  LicenseHit,
+  LicenseIndex,
+  LicenseRow,
+  Linked,
   OfficialPlace,
+  PlaceEntry,
   Prefs,
   Segment,
   Source,
@@ -103,7 +114,80 @@ export type VerifyDeps = {
   extractStops?: ExtractStopsFn | null;
   logVerdicts?: typeof logVerdicts;
   readSnapshotSavedAt?: () => string | null;
+  /** L2: 식품 인허가 색인. null이면 인허가 확인 전체를 건너뛴다(결과는 L2 전과 같다). */
+  loadLicenseIndex?: () => LicenseIndex | null;
 };
+
+// ---------- L2 인허가 조회 연결 ----------
+const LICENSE_LABEL = "서울 열린데이터광장 식품 인허가 정보";
+const LICENSE_URL: Record<LicenseRow["kind"], string> = {
+  general: "https://data.seoul.go.kr/dataList/OA-16094/S/1/datasetView.do",
+  rest: "https://data.seoul.go.kr/dataList/OA-16095/S/1/datasetView.do",
+  bakery: "https://data.seoul.go.kr/dataList/OA-16084/S/1/datasetView.do",
+};
+
+function licenseSource(hit: LicenseHit, index: LicenseIndex): Source {
+  const kind = hit.row?.kind;
+  return {
+    label: LICENSE_LABEL,
+    ...(kind ? { url: LICENSE_URL[kind] } : {}),
+    as_of: index.data_date,
+  };
+}
+
+// 동네·지명은 인허가로 보지 않는다. 같은 이름의 가게가 있어 "명동은 영업 중", "홍대는 지점을 특정하지 못함"처럼
+// 잘못 나오기 때문이다(실제 색인에 "명동"이라는 가게가 있다). 빼면 L2 전처럼 '확인 필요'로 남는다.
+//  - 정규화 이름이 2글자 이하(명동·홍대·강남·성수·북촌…)
+//  - 지명 끝말(…동·역·구·로·길·거리·시장·공원·마을·광장·산·천)
+//  - 끝말로 걸리지 않는 3글자 이상 동네 이름
+const AREA_SUFFIX = /(동|역|구|로|길|거리|시장|공원|마을|광장|산|천)$/;
+const AREA_NAMES = new Set([
+  "이태원",
+  "압구정",
+  "해방촌",
+  "경리단",
+  "여의도",
+  "광화문",
+  "동대문",
+  "남대문",
+]);
+
+function looksLikeArea(query: string): boolean {
+  const q = normalizeName(query);
+  return q.length <= 2 || AREA_SUFFIX.test(q) || AREA_NAMES.has(q);
+}
+
+/** 인허가를 볼 구간: 공식 데이터에 없는 곳, 또는 서울관광 MCP의 식당 분류로 찾은 곳. 동네·지명은 뺀다. */
+function licenseTarget(linked: Linked, query: string): boolean {
+  if (looksLikeArea(query)) return false;
+  return (
+    linked.match === "none" ||
+    (linked.match === "search" && linked.category === "restaurant")
+  );
+}
+
+function guOfAddress(address: string | undefined): string | undefined {
+  return address?.match(/서울특별시\s+(\S+구)(?:\s|$)/)?.[1];
+}
+
+/** 연결된 장소들의 구(PlaceEntry.gu → Linked.gu → 공식 주소). 같은 이름 여러 곳 중 하나를 고르는 데 쓴다. */
+function buildGuHints(
+  linkedList: Linked[],
+  officials: (OfficialPlace | null)[],
+  places: PlaceEntry[],
+): string[] {
+  const byKey = new Map(places.map((p) => [p.key, p]));
+  const hints = new Set<string>();
+  linkedList.forEach((l, i) => {
+    if (l.match === "none") return;
+    const gu =
+      (l.key ? byKey.get(l.key)?.gu : undefined) ??
+      l.gu ??
+      guOfAddress(officials[i]?.address ?? undefined);
+    if (gu) hints.add(gu);
+  });
+  return [...hints];
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -291,6 +375,40 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   const officials = fetchedList.map((f) => f?.place ?? null);
   const modes = fetchedList.filter((f): f is { place: OfficialPlace; mode: Mode } => f !== null).map((f) => f.mode);
 
+  // 4-1) L2: 공식 데이터에 없는 곳·서울관광 MCP 식당은 인허가 색인을 본다. 색인이 없으면 건너뛴다.
+  const licenseIndex = (deps.loadLicenseIndex ?? loadLicenseIndex)();
+  const hits: (LicenseHit | null)[] = stops.map(() => null);
+  if (licenseIndex) {
+    const guHints = buildGuHints(
+      linkedList,
+      officials,
+      (deps.loadPlaces ?? loadPlaces)(),
+    );
+    for (let i = 0; i < stops.length; i++) {
+      const linked = linkedList[i];
+      if (!licenseTarget(linked, stops[i].place)) continue;
+      const hit = lookupLicense(stops[i].place, licenseIndex, guHints);
+      hits[i] = hit;
+      // 지점이 정해지고 좌표가 있으면 그 자리로 연결한다(다음 구간의 이동시간 계산이 이어진다).
+      const row = hit.row;
+      if (
+        linked.match === "none" &&
+        row &&
+        typeof row.lat === "number" &&
+        typeof row.lng === "number"
+      ) {
+        linkedList[i] = {
+          query: linked.query,
+          match: "license",
+          name_ko: row.name,
+          lat: row.lat,
+          lng: row.lng,
+          gu: row.gu,
+        };
+      }
+    }
+  }
+
   const items: DayItem[] = stops.map((stop, i) => {
     const linked = linkedList[i];
     const answer = linked.cid ? (answersByCid.get(linked.cid) ?? null) : null;
@@ -331,6 +449,23 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
     }
   }
 
+  // 5-1) L2: 인허가 결과를 판정에 반영한다. 인허가로 판정이 바뀐 구간은 출처도 인허가 데이터로 바꾼다.
+  if (licenseIndex) {
+    for (let i = 0; i < engineSegments.length; i++) {
+      const hit = hits[i];
+      if (!hit) continue;
+      const before = engineSegments[i];
+      const after = applyLicense(before, hit, linkedList[i].category);
+      if (after.time.reason !== before.time.reason) {
+        after.fact = {
+          ...after.fact,
+          source: licenseSource(hit, licenseIndex),
+        };
+      }
+      engineSegments[i] = after;
+    }
+  }
+
   const dataAsOf = computeDataAsOf(officials, readSnapshotSavedAtFn);
   const mode = mergeMode(modes);
 
@@ -359,7 +494,10 @@ export async function verify(req: VerifyRequest, deps: VerifyDeps = {}): Promise
   }
 
   const firstDate = stops[0].date ?? req.date;
-  const firstConflict = segments.find((s) => s.time.verdict === "conflict");
+  // 고치기 안내는 고칠 수 있는 충돌(fix_hint)만. 인허가 폐업(license_closed)은 대상이 아니다.
+  const firstConflict = segments.find(
+    (s) => s.time.verdict === "conflict" && s.fix_hint,
+  );
   const result: VerifyResult = {
     date: firstDate,
     weekday: weekdayOf(firstDate),
@@ -436,6 +574,33 @@ export async function isOpenByName(
     holidays: loadHolidaysFn(),
     exceptions: loadExceptionsFn(),
   });
+
+  // L2: 공식 데이터에 없는 곳·서울관광 MCP 식당은 인허가를 본다. 판정이 바뀌면 인허가 기준으로 답한다.
+  const licenseIndex = (deps.loadLicenseIndex ?? loadLicenseIndex)();
+  if (licenseIndex && licenseTarget(linked, req.place)) {
+    const hit = lookupLicense(req.place, licenseIndex, []);
+    const seg: EngineSegment = {
+      idx: 0,
+      place: { query: req.place, match: linked.match },
+      date: req.date,
+      weekday: weekdayOf(req.date),
+      stay_min: 0,
+      stay_src: "default",
+      fact: { verdict: checked.fact },
+      time: { verdict: checked.verdict, reason: checked.reason },
+      fix_hint: false,
+      params: checked.params,
+    };
+    const out = applyLicense(seg, hit, linked.category);
+    if (out.time.reason !== checked.reason) {
+      return {
+        open: out.time.verdict === "conflict" ? false : null,
+        reason: out.time.reason,
+        message: renderMessageFn(out.time.reason, out.params, lang),
+        source: licenseSource(hit, licenseIndex),
+      };
+    }
+  }
 
   const open: boolean | null =
     checked.verdict === "ok" || checked.verdict === "tight"
