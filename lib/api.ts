@@ -49,6 +49,9 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   try {
     data = await res.json();
   } catch {
+    // 서버에 아직 그 API가 없으면(예: /api/fix 연결 전) Next가 HTML 404를 돌려준다.
+    if (res.status === 404)
+      throw new Error("서버에 아직 이 기능이 없습니다 (HTTP 404).");
     throw new Error(`서버 응답을 읽지 못했습니다 (HTTP ${res.status}).`);
   }
   if (isApiError(data)) throw new Error(data.error.message);
@@ -65,6 +68,19 @@ export function buildVerifyBody(input: {
   return input.stops
     ? { stops: input.stops, date: input.date }
     : { text: input.text.trim(), date: input.date };
+}
+
+/** [고치기] 본문(런북 P6): 지금 화면이 쓰는 stops·date와 고칠 구간 번호. */
+export function buildFixBody(input: {
+  stops: Stop[];
+  date: string;
+  segment_idx: number;
+}): FixBody {
+  return {
+    stops: input.stops,
+    date: input.date,
+    segment_idx: input.segment_idx,
+  };
 }
 
 export async function verify(body: VerifyBody): Promise<VerifyResult> {

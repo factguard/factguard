@@ -174,11 +174,19 @@ describe("P5 실제 연결", () => {
   test("[검사] 본문: 예시는 { stops, date }, 글은 { text, date }", async () => {
     const { buildVerifyBody } = await import("@/lib/api");
     const stops = [{ place: "창덕궁", start: "10:00" }];
-    expect(buildVerifyBody({ text: "1. 10:00 창덕궁", stops, date: "2026-12-14" })).toEqual({
+    expect(
+      buildVerifyBody({ text: "1. 10:00 창덕궁", stops, date: "2026-12-14" }),
+    ).toEqual({
       stops,
       date: "2026-12-14",
     });
-    expect(buildVerifyBody({ text: "  10:00 창덕궁 2시간\n", stops: null, date: "2026-12-14" })).toEqual({
+    expect(
+      buildVerifyBody({
+        text: "  10:00 창덕궁 2시간\n",
+        stops: null,
+        date: "2026-12-14",
+      }),
+    ).toEqual({
       text: "10:00 창덕궁 2시간",
       date: "2026-12-14",
     });
@@ -201,7 +209,8 @@ describe("P5 실제 연결", () => {
       stay_src: "default",
       fact: { verdict: "no_info" },
       time: { verdict: "unknown", reason: "not_linked" },
-      message: "'어딘가 모르는 곳'은 서울관광 공식 데이터에서 찾지 못했습니다. 방문 전 직접 확인하세요.",
+      message:
+        "'어딘가 모르는 곳'은 서울관광 공식 데이터에서 찾지 못했습니다. 방문 전 직접 확인하세요.",
       fix_hint: false,
     };
     expect(segmentTime(bare, "2026-12-14")).toBe("시각 없음");
@@ -214,5 +223,64 @@ describe("P5 실제 연결", () => {
 
   test("A3가 남기는 tight_slack 메모도 문장으로 보인다", () => {
     expect(noteText("tight_slack")).toBe("이동 뒤 여유가 기준보다 적습니다");
+  });
+});
+
+describe("P6 고치기 목록", () => {
+  test("글 입력 결과에서 stops를 다시 만든다: place.query·planned_start, 머무름은 직접 준 것만", async () => {
+    const { stopsFromResult } = await import("@/lib/ui");
+    expect(stopsFromResult(result)).toEqual([
+      { place: "창덕궁", start: "10:00", stay_min: 120 },
+      { place: "인사동", start: "12:30" },
+      { place: "경복궁", start: "15:40", stay_min: 90 },
+      { place: "2026 광화문 마켓", start: "19:00" },
+    ]);
+  });
+
+  test("시작 시각이 없는 구간은 start를 넣지 않는다", async () => {
+    const { stopsFromResult } = await import("@/lib/ui");
+    const seg = { ...cdg, planned_start: undefined } as Segment;
+    expect(stopsFromResult({ ...result, segments: [seg] })).toEqual([
+      { place: "창덕궁", stay_min: 120 },
+    ]);
+  });
+
+  test("고치기 요청 본문은 지금 쓰는 stops·date·segment_idx", async () => {
+    const { buildFixBody } = await import("@/lib/api");
+    const stops = [{ place: "창덕궁", start: "10:00", stay_min: 120 }];
+    expect(buildFixBody({ stops, date: "2026-12-14", segment_idx: 0 })).toEqual(
+      {
+        stops,
+        date: "2026-12-14",
+        segment_idx: 0,
+      },
+    );
+  });
+
+  test("카드 문구: 방식 이름, 고친 일정 제목, 후보 없음 문장", async () => {
+    const { STRATEGY_KO, fixedViewTitle, NO_FIX_TEXT } =
+      await import("@/lib/ui");
+    expect(STRATEGY_KO).toEqual({
+      swap_day: "요일 바꾸기",
+      replace_place: "장소 바꾸기",
+    });
+    expect(fixedViewTitle("2026-12-16")).toBe("고친 일정 · 날짜 2026-12-16");
+    expect(NO_FIX_TEXT).toBe("공식 데이터로 확인된 대안을 찾지 못했습니다.");
+  });
+
+  test("가짜 고치기 결과(fix-monday)는 후보 2장, 다시 검사한 충돌이 0", async () => {
+    const fix = (await import("@/data/mock/fix-monday.json")).default as {
+      candidates: { strategy: string; date: string; recheck: VerifyResult }[];
+    };
+    expect(
+      fix.candidates.map((c) => [
+        c.strategy,
+        c.date,
+        c.recheck.summary.conflict,
+      ]),
+    ).toEqual([
+      ["swap_day", "2026-12-16", 0],
+      ["replace_place", "2026-12-14", 0],
+    ]);
   });
 });
