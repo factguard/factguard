@@ -190,7 +190,7 @@ describe("판정 문장은 P3(lib/text)로 만든다", () => {
     expect(ko.next).toBe(renderMessage("next_fix", { idx: 0 }, "ko"));
 
     const en = await verify({ stops, date: "2026-12-14", lang: "en", client: "mcp" }, deps);
-    expect(en.segments[0].message).toBe("창덕궁 is closed on Mondays.");
+    expect(en.segments[0].message).toBe("Changdeokgung is closed on Mondays.");
     expect(en.disclaimer).toBe(DISCLAIMER.en);
   });
 });

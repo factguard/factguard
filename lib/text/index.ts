@@ -7,6 +7,7 @@
 //   {key:으로/로}  key 값의 받침으로 고른 조사만 쓴다(값과 조사 사이에 괄호가 끼는 경우).
 //   [ … ]          안의 값이 하나라도 없으면 그 부분(쉼표 포함)을 통째로 뺀다.
 //   배열           [ ] 밖의 값이 모두 있는 첫 문장을 쓴다. 마지막 문장은 값이 없어도 깨지지 않게 쓴다.
+import { loadPlaces } from "@/lib/data";
 import type { Lang, ReasonCode, Weekday } from "@/lib/types";
 
 export type MessageCode =
@@ -284,6 +285,21 @@ function particleFor(word: string, p: Particle): string {
 
 // ---------- 값 ----------
 
+const HANGUL_RE = /[가-힣]/;
+const PLACE_KEYS = new Set(["place", "from", "to"]);
+
+// 영어 문장의 장소 이름: data/places.json에서 한글 이름이 같은 항목의 첫 영문 이름. 없으면 원래 이름 그대로.
+function englishPlaceName(name: string): string {
+  try {
+    const p = loadPlaces().find(
+      (x) => x.name_ko === name || x.names.includes(name),
+    );
+    return p?.names.find((n) => !HANGUL_RE.test(n)) ?? name;
+  } catch {
+    return name;
+  }
+}
+
 function formatValue(
   key: string,
   v: MessageParams[string],
@@ -299,6 +315,11 @@ function formatValue(
     return undefined;
   if (key === "weekday" && s in WEEKDAY_NAME[lang])
     return WEEKDAY_NAME[lang][s as Weekday];
+  if (lang === "en") {
+    if (PLACE_KEYS.has(key) && HANGUL_RE.test(s)) return englishPlaceName(s);
+    // 엔진이 넘기는 "09:00~17:00"을 영어 표기 "09:00–17:00"로
+    return s.replace(/(\d{1,2}:\d{2}) ?~ ?(\d{1,2}:\d{2})/g, "$1–$2");
+  }
   return s;
 }
 
