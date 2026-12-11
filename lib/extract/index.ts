@@ -8,6 +8,7 @@ import { LIMITS, TIMEOUT_MS } from "@/lib/engine/config";
 import { loadPlaces } from "@/lib/data";
 import { ServiceError } from "@/lib/service";
 import type { Stop } from "@/lib/types";
+import { resolveDate } from "./date";
 
 const API_URL = "https://api.openai.com/v1/chat/completions";
 const CACHE_MAX = 100;
@@ -28,10 +29,11 @@ const SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["place", "date", "start", "stay_min", "quote"],
+        required: ["place", "date", "weekday", "start", "stay_min", "quote"],
         properties: {
           place: { type: "string" },
           date: { type: ["string", "null"] },
+          weekday: { type: ["string", "null"], enum: ["mon", "tue", "wed", "thu", "fri", "sat", "sun", null] },
           start: { type: ["string", "null"] },
           stay_min: { type: ["integer", "null"] },
           quote: { type: "string" },
@@ -45,7 +47,12 @@ const rawSchema = z.object({
   stops: z.array(
     z.object({
       place: z.string(),
-      date: z.string().nullable(),
+      // 연도가 있으면 YYYY-MM-DD, 없으면 MM-DD. 실제 날짜인지·연도는 resolveDate가 정한다.
+      date: z
+        .string()
+        .regex(/^(\d{4}-)?\d{2}-\d{2}$/)
+        .nullable(),
+      weekday: z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]).nullable(),
       start: z.string().nullable(),
       stay_min: z.number().nullable(),
       quote: z.string(),
@@ -168,14 +175,26 @@ async function callWithFallback(text: string): Promise<RawStops> {
 
 const norm = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 
-function validDate(d: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
-  const t = Date.parse(d + "T00:00:00Z");
-  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d;
-}
 const validTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 
-function toStops(raw: RawStops, text: string, warnings: string[]): Stop[] {
+const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+// 같은 날짜(둘 다 없음 포함)에 바로 앞과 같은 장소가 연달아 나오면 하나로 합친다.
+// 앞의 start를 쓰고, 앞에 stay_min이 없으면 바로 다음 start까지의 분을 체류로(STAY_MIN~STAY_MAX일 때만).
+function mergeRepeats(stops: Stop[]): void {
+  for (let i = stops.length - 1; i > 0; i--) {
+    const prev = stops[i - 1];
+    const cur = stops[i];
+    if (prev.date !== cur.date || norm(prev.place) !== norm(cur.place)) continue;
+    if (prev.stay_min === undefined && prev.start && cur.start) {
+      const gap = toMinutes(cur.start) - toMinutes(prev.start);
+      if (gap >= STAY_MIN && gap <= STAY_MAX) prev.stay_min = gap;
+    }
+    stops.splice(i, 1);
+  }
+}
+
+function toStops(raw: RawStops, text: string, today: string, warnings: string[]): Stop[] {
   const textN = norm(text);
   const stops: Stop[] = [];
   for (const r of raw) {
@@ -190,10 +209,10 @@ function toStops(raw: RawStops, text: string, warnings: string[]): Stop[] {
       continue;
     }
     const stop: Stop = { place };
-    if (r.date !== null) {
-      if (validDate(r.date)) stop.date = r.date;
-      else warnings.push(`'${place}'의 날짜 형식이 맞지 않아 비웠습니다`);
-    }
+    const resolved = resolveDate(r.date, r.weekday, today);
+    if (resolved.date !== null) stop.date = resolved.date;
+    // 같은 날짜 머리글 아래 장소들은 같은 경고를 내므로 한 번만 넣는다.
+    if (resolved.warning && !warnings.includes(resolved.warning)) warnings.push(resolved.warning);
     if (r.start !== null) {
       if (validTime(r.start)) stop.start = r.start;
       else warnings.push(`'${place}'의 시각 형식이 맞지 않아 비웠습니다`);
@@ -205,6 +224,10 @@ function toStops(raw: RawStops, text: string, warnings: string[]): Stop[] {
     if (r.quote) stop.quote = r.quote;
     stops.push(stop);
   }
+
+  // ③에서 쓸 start 수는 합치기 전에 센다(합쳐서 사라진 시각은 추출된 것으로 본다).
+  const starts = stops.filter((s) => s.start).length;
+  mergeRepeats(stops);
 
   if (stops.length > LIMITS.MAX_STOPS) {
     warnings.push(`장소가 ${LIMITS.MAX_STOPS}곳을 넘어 앞 ${LIMITS.MAX_STOPS}곳만 확인합니다`);
@@ -223,9 +246,13 @@ function toStops(raw: RawStops, text: string, warnings: string[]): Stop[] {
 
   // ③ 글의 시각 수가 추출된 start 수보다 많음
   const timesInText = (text.match(/(?<!\d)([01]?\d|2[0-3]):[0-5]\d(?!\d)/g) ?? []).length;
-  const starts = stops.filter((s) => s.start).length;
+  // 공항·이동 줄을 빼고 연속 일정을 합치면 시각이 덜 읽히는 게 정상이라 절반 이상이면 안내만 한다.
   if (timesInText > starts) {
-    warnings.push(`글에 시각이 ${timesInText}개 있지만 ${starts}개만 추출되었습니다`);
+    warnings.push(
+      starts * 2 < timesInText
+        ? `글에 시각이 ${timesInText}개 있지만 ${starts}개만 추출되었습니다`
+        : `글의 시각 ${timesInText}개 중 ${starts}개를 방문지로 읽었습니다(공항·이동 줄과 같은 장소의 연속 일정은 합침)`,
+    );
   }
 
   return stops;
@@ -235,14 +262,22 @@ function toStops(raw: RawStops, text: string, warnings: string[]): Stop[] {
 
 const cache = new Map<string, ExtractResult>();
 
-export async function extractStops(text: string): Promise<ExtractResult> {
-  const hash = createHash("sha256").update(text).digest("hex");
+// 오늘 날짜(서울). 연도 없는 "MM-DD"를 이 날 포함 이후로 정한다.
+function seoulToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+}
+
+// opts.today는 테스트에서 주입한다("YYYY-MM-DD").
+export async function extractStops(text: string, opts: { today?: string } = {}): Promise<ExtractResult> {
+  const today = opts.today ?? seoulToday();
+  // 연도 결정이 오늘 날짜에 따라 바뀌므로 캐시 키에 넣는다.
+  const hash = createHash("sha256").update(today).update("\n").update(text).digest("hex");
   const hit = cache.get(hash);
   if (hit) return structuredClone(hit);
 
   const raw = await callWithFallback(text);
   const warnings: string[] = [];
-  const stops = toStops(raw, text, warnings);
+  const stops = toStops(raw, text, today, warnings);
   const result = { stops, warnings };
 
   cache.set(hash, result);

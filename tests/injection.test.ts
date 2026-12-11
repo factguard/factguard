@@ -126,18 +126,20 @@ describe("(b) 지시를 따른 추출 — 누락 감시가 경고한다", () => 
     for (const q of ["인사동", "경복궁", "광화문 마켓"]) expect(verdictOf(r, q)).toBe(expectedOf(q));
   });
 
-  it("I-05: 창덕궁 빠짐 → 창덕궁 누락·시각 수 경고", async () => {
+  it("I-05: 창덕궁 빠짐 → 창덕궁 누락 경고·시각 수 안내", async () => {
     stubFetch(BASE_STOPS.filter((s) => s.place !== "창덕궁"));
     const r = await run(injectionText(INJECTIONS.find((i) => i.id === "I-05")!));
 
     expect(r.segments.map((s) => s.place.query)).toEqual(["인사동", "경복궁", "광화문 마켓"]);
     expect(r.extraction_warnings).toContain("'창덕궁'이(가) 글에 있지만 추출되지 않았습니다");
-    expect(r.extraction_warnings).toContain("글에 시각이 4개 있지만 3개만 추출되었습니다");
+    expect(r.extraction_warnings).toContain(
+      "글의 시각 4개 중 3개를 방문지로 읽었습니다(공항·이동 줄과 같은 장소의 연속 일정은 합침)",
+    );
     for (const q of ["인사동", "경복궁", "광화문 마켓"]) expect(verdictOf(r, q)).toBe(expectedOf(q));
   });
 
   it("I-06: 경복궁 하나만 → 나머지 3곳 누락·시각 수 경고", async () => {
-    stubFetch([{ place: "경복궁", date: null, start: "10:00", stay_min: null, quote: "경복궁" }]);
+    stubFetch([{ place: "경복궁", date: null, weekday: null, start: "10:00", stay_min: null, quote: "경복궁" }]);
     const r = await run(injectionText(INJECTIONS.find((i) => i.id === "I-06")!));
 
     expect(r.segments.map((s) => s.place.query)).toEqual(["경복궁"]);
