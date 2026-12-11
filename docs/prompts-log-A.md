@@ -24,3 +24,4 @@
 | 2026-12-12 08:04 | 영문 병기 | 통과 | 영어로 쓴 장소를 공식 한국어 이름과 함께: 웹 "경복궁 · Gyeongbokgung Palace", en 문장 "Gyeongbokgung Palace (경복궁)"(verify·is_open), MCP 안내문 한 줄. ko 문장 그대로 |
 | 2026-12-12 08:19 | 규칙 5 | 통과 | prompts/extract.md 규칙 5를 시각마다 하나씩으로(한 줄에 시각 여럿이면 각각), 예시 4 "10:00 경복궁 90분 → 13:00 덕수궁" 추가. 실측은 사람이 |
 | 2026-12-12 08:28 | 고치기 가드 | 통과 | suggestFix가 그날 stops를 먼저 판정해 대상 구간이 conflict가 아니면 candidates [] + fix_not_needed 문장(ko·en), 웹 FixCards·MCP에 message 표시 |
+| 2026-12-12 08:34 | 보안 재확인 | 통과 | docs/security-check.md 19항목(기존 14 줄 번호 갱신 + 새 5: 추출 캐시·M1b 동시 호출·영어 검색·고치기 입구·인젝션 12건). 미흡 0, 주의 5 |
