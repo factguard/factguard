@@ -2,12 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchItem, SeoulGroup } from "@/lib/official/seoul";
 
 // 서울관광 검색은 가짜로 바꾼다. 장소 목록은 실제 data/places.json을 쓴다.
-vi.mock("@/lib/official/seoul", () => ({ searchPlaces: vi.fn() }));
+vi.mock("@/lib/official/seoul", () => ({
+  searchPlaces: vi.fn(),
+  getKoCid: vi.fn(),
+}));
 
-import { searchPlaces } from "@/lib/official/seoul";
+import { getKoCid, searchPlaces } from "@/lib/official/seoul";
 import { __test, linkPlace, normalizeName } from "@/lib/link";
 
 const search = vi.mocked(searchPlaces);
+const koCid = vi.mocked(getKoCid);
 
 function item(id: string, title: string, address?: string): SearchItem {
   return { id, title, lat: 37.5, lng: 127.0, ...(address ? { address } : {}) };
@@ -21,7 +25,9 @@ function results(by: Partial<Record<SeoulGroup, SearchItem[]>>) {
 beforeEach(() => {
   __test.reset();
   search.mockReset();
+  koCid.mockReset();
   results({});
+  koCid.mockResolvedValue(null);
 });
 
 describe("normalizeName", () => {
@@ -31,6 +37,16 @@ describe("normalizeName", () => {
     expect(normalizeName("Dongdaemun-Design·Plaza")).toBe(
       "dongdaemundesignplaza",
     );
+  });
+
+  it("영문 쉼표·아포스트로피와 맨 앞 관사 the를 지운다", () => {
+    expect(normalizeName("The War Memorial of Korea")).toBe(
+      normalizeName("War Memorial of Korea"),
+    );
+    expect(normalizeName("  The   Hyundai, Seoul ")).toBe("hyundaiseoul");
+    expect(normalizeName("O’sulloc's Tea House")).toBe("osullocsteahouse");
+    // 단어 일부인 the는 지우지 않는다.
+    expect(normalizeName("Theater Seoul")).toBe("theaterseoul");
   });
 });
 
@@ -106,12 +122,89 @@ describe("linkPlace — 서울관광 검색", () => {
     });
   });
 
-  it("Hidden Garden Cafe → 한글이 없으면 검색하지 않고 none", async () => {
+  it("Hidden Garden Cafe → 영문 검색(language: en)에서 못 찾으면 none", async () => {
     expect(await linkPlace("Hidden Garden Cafe")).toEqual({
       query: "Hidden Garden Cafe",
       match: "none",
     });
+    expect(search).toHaveBeenCalledWith("attraction", "Hidden Garden Cafe", {
+      language: "en",
+    });
+    expect(koCid).not.toHaveBeenCalled();
+  });
+
+  it("한글·영문이 모두 없으면 검색하지 않고 none", async () => {
+    expect(await linkPlace("東京タワー")).toEqual({
+      query: "東京タワー",
+      match: "none",
+    });
     expect(search).not.toHaveBeenCalled();
+    expect(koCid).not.toHaveBeenCalled();
+  });
+
+  it("영문 검색: 완전 일치만 채택하고 ENP cid를 getKoCid(KOP)로 치환하며 영문 제목은 name_ko에 넣지 않는다", async () => {
+    search.mockImplementation(async (group, _keyword, opts) => {
+      expect(opts?.language).toBe("en");
+      if (group === "attraction") {
+        return [
+          item("ENPtdi6q6", "Lotte World Tower Luggage Storage", "Songpa-gu, Seoul"),
+          item("ENP021278", "Lotte World Tower", "300, Olympic-ro, Songpa-gu, Seoul"),
+        ];
+      }
+      return [];
+    });
+    koCid.mockImplementation(async (cid) =>
+      cid === "ENP021278" ? "KOP021278" : null,
+    );
+
+    const r = await linkPlace("Lotte World Tower");
+    expect(r).toMatchObject({
+      query: "Lotte World Tower",
+      match: "search",
+      cid: "KOP021278",
+      category: "attraction",
+      lat: 37.5,
+      lng: 127.0,
+    });
+    expect(r.name_ko).toBeUndefined();
+    expect(koCid).toHaveBeenCalledWith("ENP021278");
+  });
+
+  it("영문 검색: 앞 관사 the·구두점 차이를 무시하고 매칭하며 부분일치는 버린다", async () => {
+    search.mockImplementation(async (group, keyword) => {
+      if (group === "attraction" && keyword === "War Memorial of Korea") {
+        return [item("ENP000321", "The War Memorial of Korea")];
+      }
+      if (group === "attraction" && keyword === "Lotte World") {
+        return [item("ENP021278", "Lotte World Tower")];
+      }
+      return [];
+    });
+    koCid.mockImplementation(async (cid) =>
+      cid === "ENP000321" ? "KOP000321" : null,
+    );
+
+    expect(await linkPlace("War Memorial of Korea")).toMatchObject({
+      match: "search",
+      cid: "KOP000321",
+    });
+    expect(await linkPlace("Lotte World")).toEqual({
+      query: "Lotte World",
+      match: "none",
+    });
+  });
+
+  it("영문 검색: langCids.ko가 없는 영어 전용 콘텐츠는 ENP cid를 유지한다", async () => {
+    search.mockImplementation(async (group) =>
+      group === "attraction" ? [item("ENP999999", "English Only Tour")] : [],
+    );
+    koCid.mockResolvedValue(null);
+
+    expect(await linkPlace("English Only Tour")).toMatchObject({
+      match: "search",
+      cid: "ENP999999",
+      category: "attraction",
+    });
   });
 
   it("토속촌삼계탕 → 식당 분류에서 찾고 주소에서 구를 뽑는다", async () => {

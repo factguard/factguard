@@ -3,6 +3,7 @@
 import { loadPlaces } from "@/lib/data";
 import { CACHE_TTL_MS } from "@/lib/engine/config";
 import {
+  getKoCid,
   searchPlaces,
   type SearchItem,
   type SeoulGroup,
@@ -17,14 +18,17 @@ const SEARCH_GROUPS: SeoulGroup[] = [
 ]; // 여러 분류에 있으면 이 순서
 const MAX_KEYWORD = 40;
 const HANGUL = /[가-힣]/;
+const LATIN = /[a-z]/i;
 
-// 소문자, 앞뒤 공백 제거, 괄호와 그 안의 글 제거, 공백·하이픈·가운뎃점 제거.
+// 소문자, 앞뒤 공백 제거, 괄호와 그 안의 글 제거, 앞 관사 the 제거, 공백·하이픈·가운뎃점·영문 구두점 제거.
 export function normalizeName(s: string): string {
   return s
     .normalize("NFKC")
     .toLowerCase()
     .replace(/\([^)]*\)/g, "")
-    .replace(/[\s\-‐‑–—·•‧・]/g, "")
+    .trim()
+    .replace(/^the\s+/, "")
+    .replace(/[\s\-‐‑–—·•‧・,'’]/g, "")
     .trim();
 }
 
@@ -90,21 +94,26 @@ function guOf(address?: string): string | undefined {
 async function searchExact(
   query: string,
   norm: string,
+  lang: "ko" | "en",
 ): Promise<Linked | null> {
   const keyword = query.trim().slice(0, MAX_KEYWORD);
   // 한 번에 0.6~1.5초라 네 분류를 동시에 부른다.
   const lists = await Promise.all(
-    SEARCH_GROUPS.map((g) => searchPlaces(g, keyword)),
+    SEARCH_GROUPS.map((g) => searchPlaces(g, keyword, { language: lang })),
   );
   for (let i = 0; i < SEARCH_GROUPS.length; i++) {
     const hit: SearchItem | undefined = lists[i].find(
       (it) => normalizeName(it.title) === norm,
     );
     if (!hit) continue;
+    const cid =
+      lang === "en" && hit.id.startsWith("ENP")
+        ? ((await getKoCid(hit.id)) ?? hit.id)
+        : hit.id;
     const out: Linked = {
       query,
-      cid: hit.id,
-      name_ko: hit.title,
+      cid,
+      ...(lang === "ko" ? { name_ko: hit.title } : {}),
       match: "search",
       category: SEARCH_GROUPS[i],
     };
@@ -123,7 +132,7 @@ async function searchExact(
 
 const cache = new Map<string, { at: number; value: Linked }>();
 
-// 순서: ① 별칭 완전일치 ② (한글이 있으면) 서울관광 검색 결과 중 이름 완전일치 ③ 별칭이 query 안에 통째로 있음 ④ none
+// 순서: ① 별칭 완전일치 ② 서울관광 검색(한글→ko, 영문→en·ENP는 langCids.ko로 치환) 이름 완전일치 ③ 별칭이 query 안에 통째로 있음 ④ none
 // ③을 ②보다 뒤에 두는 이유: "경복궁 돌담길"처럼 공식 데이터에 따로 있는 장소를 "경복궁"으로 붙이지 않기 위해서다.
 export async function linkPlace(query: string): Promise<Linked> {
   const key = query.trim();
@@ -143,7 +152,10 @@ async function resolve(query: string): Promise<Linked> {
   if (exact) return fromPlace(query, exact);
 
   if (HANGUL.test(query)) {
-    const found = await searchExact(query, norm);
+    const found = await searchExact(query, norm, "ko");
+    if (found) return found;
+  } else if (LATIN.test(query)) {
+    const found = await searchExact(query, norm, "en");
     if (found) return found;
   }
 
