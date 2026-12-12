@@ -1,0 +1,38 @@
+{
+  "name": "factguard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "snapshot": "node scripts/snapshot.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "mcp:list": "npx @modelcontextprotocol/inspector --cli http://localhost:3000/api/mcp --transport http --method tools/list",
+    "sbom": "npx @cyclonedx/cyclonedx-npm --ignore-npm-errors --output-file sbom.json",
+    "license:build": "node scripts/build-license-index.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cyclonedx/cyclonedx-npm": "^7.0.1",
+    "@modelcontextprotocol/inspector": "^2.13.0",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "proj4": "^2.23.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}
